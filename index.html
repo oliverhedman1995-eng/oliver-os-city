@@ -266,6 +266,7 @@ loadImg('map',          'assets/map.png');
 loadImg('oliver',       'assets/chars/oliver.png');
 loadImg('sheet',        'assets/chars/agents_sheet.png');
 loadImg('oliver_walk',  'assets/chars/oliver_walk.png');
+loadImg('viktor_walk',  'assets/chars/viktor_walk.png');
 loadImg('webster_walk', 'assets/chars/webster_walk.png');
 loadImg('pascal_walk',  'assets/chars/pascal_walk.png');
 loadImg('morse_walk',   'assets/chars/morse_walk.png');
@@ -570,7 +571,7 @@ canvas.addEventListener('touchend', e => {
 });
 
 // Draw
-const SZ = 60;
+const SZ = 72;
 function drawBuilding(b) {
   const bx=b.x*canvas.width, by=b.y*canvas.height;
   const hovered = hoveredBuilding && hoveredBuilding.id===b.id;
@@ -639,13 +640,20 @@ function drawChar(c) {
   // Walk-cycle sprite sheet takes priority, then single, then sheet
   const wkey = c.id + '_walk';
   if (imgs[wkey]) {
-    // 4-frame horizontal walk sheet
+    const img = imgs[wkey];
     const frames = 4;
-    const frame  = moving ? (Math.floor(c.walkTick / 8) % frames) : 0;
-    const fw = imgs[wkey].width / frames;
-    ctx.drawImage(imgs[wkey], frame*fw, 0, fw, imgs[wkey].height, ox, oy, SZ, SZ);
+    const fw = img.width / frames;
+    const frame = moving ? (Math.floor(c.walkTick / 8) % frames) : 0;
+    // Character sits y=12%..85% of frame height; crop to that band
+    const cy0 = Math.round(img.height * 0.10);
+    const cyH = Math.round(img.height * 0.78);
+    // Aspect: fw:cyH — draw preserving ratio, height = SZ*2
+    const drawH = SZ * 2;
+    const drawW = Math.round(drawH * (fw / cyH));
+    ctx.drawImage(img, frame * fw, cy0, fw, cyH, -drawW * 0.5, oy - SZ * 0.6, drawW, drawH);
   } else if (c.useSingle && imgs.oliver) {
-    ctx.drawImage(imgs.oliver, ox, oy, SZ, SZ);
+    // Oliver fallback: use single sprite
+    ctx.drawImage(imgs.oliver, 0, 0, imgs.oliver.width, imgs.oliver.height, ox, oy, SZ, SZ);
   } else if (!c.useSingle && imgs.sheet) {
     const sw=imgs.sheet.width/5, sh=imgs.sheet.height;
     ctx.drawImage(imgs.sheet, c.sheetCol*sw,0,sw,sh, ox, oy, SZ, SZ);
