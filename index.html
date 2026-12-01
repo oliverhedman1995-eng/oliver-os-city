@@ -123,9 +123,13 @@ function loadImg(key, src) {
   i.onload = i.onerror = () => { imgs[key] = i.complete && i.naturalWidth ? i : null; loaded++; };
   i.src = src;
 }
-loadImg('map',    'assets/map.png');
-loadImg('oliver', 'assets/chars/oliver.png');
-loadImg('sheet',  'assets/chars/agents_sheet.png');
+loadImg('map',          'assets/map.png');
+loadImg('oliver',       'assets/chars/oliver.png');
+loadImg('sheet',        'assets/chars/agents_sheet.png');
+loadImg('oliver_walk',  'assets/chars/oliver_walk.png');
+loadImg('webster_walk', 'assets/chars/webster_walk.png');
+loadImg('pascal_walk',  'assets/chars/pascal_walk.png');
+loadImg('morse_walk',   'assets/chars/morse_walk.png');
 
 function getDayFactor() {
   const h = new Date().getHours() + new Date().getMinutes()/60;
@@ -216,20 +220,43 @@ function drawBuilding(b) {
 }
 
 function drawChar(c) {
-  ctx.beginPath(); ctx.ellipse(c.x,c.y+SZ*.38,SZ*.28,SZ*.1,0,0,Math.PI*2);
+  const moving = c.waitTimer <= 0;
+  // Bob: sinusoidal up/down while walking
+  const bob   = moving ? Math.sin(c.walkTick * 0.28) * 3.5 : 0;
+  // Lean: slight x-axis tilt in direction of movement
+  const lean  = moving ? Math.sin(c.walkTick * 0.28) * 0.06 : 0;
+  // Shadow squash/stretch with bob
+  const shSx  = moving ? 0.28 + Math.abs(Math.sin(c.walkTick * 0.28)) * 0.06 : 0.28;
+  const shSy  = moving ? 0.1  - Math.abs(Math.sin(c.walkTick * 0.28)) * 0.03  : 0.1;
+
+  ctx.beginPath(); ctx.ellipse(c.x, c.y+SZ*.38, SZ*shSx, SZ*shSy, 0, 0, Math.PI*2);
   ctx.fillStyle='rgba(0,0,0,.18)'; ctx.fill();
+
   const flip = c.facing==='left';
-  if (flip) { ctx.save(); ctx.scale(-1,1); ctx.translate(-c.x*2,0); }
-  if (c.useSingle && imgs.oliver) {
-    ctx.drawImage(imgs.oliver, c.x-SZ*.5, c.y-SZ*.8, SZ, SZ);
+  ctx.save();
+  ctx.translate(c.x, c.y - bob);
+  if (flip) ctx.scale(-1, 1);
+  ctx.rotate(lean);
+  const ox = flip ? SZ*.5 : -SZ*.5, oy = -SZ*.8;
+
+  // Walk-cycle sprite sheet takes priority, then single, then sheet
+  const wkey = c.id + '_walk';
+  if (imgs[wkey]) {
+    // 4-frame horizontal walk sheet
+    const frames = 4;
+    const frame  = moving ? (Math.floor(c.walkTick / 8) % frames) : 0;
+    const fw = imgs[wkey].width / frames;
+    ctx.drawImage(imgs[wkey], frame*fw, 0, fw, imgs[wkey].height, ox, oy, SZ, SZ);
+  } else if (c.useSingle && imgs.oliver) {
+    ctx.drawImage(imgs.oliver, ox, oy, SZ, SZ);
   } else if (!c.useSingle && imgs.sheet) {
     const sw=imgs.sheet.width/5, sh=imgs.sheet.height;
-    ctx.drawImage(imgs.sheet, c.sheetCol*sw,0,sw,sh, c.x-SZ*.5,c.y-SZ*.8, SZ,SZ);
+    ctx.drawImage(imgs.sheet, c.sheetCol*sw,0,sw,sh, ox, oy, SZ, SZ);
   } else {
-    ctx.beginPath(); ctx.arc(c.x,c.y-SZ*.3,SZ*.28,0,Math.PI*2);
+    ctx.beginPath(); ctx.arc(0, -SZ*.3, SZ*.28, 0, Math.PI*2);
     ctx.fillStyle=c.color; ctx.fill();
   }
-  if (flip) ctx.restore();
+  ctx.restore();
   // Name tag
   ctx.font='bold 9px -apple-system,sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
   const tw=ctx.measureText(c.name).width+10;
