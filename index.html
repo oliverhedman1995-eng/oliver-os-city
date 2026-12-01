@@ -17,13 +17,15 @@
     pointer-events: none; z-index: 10;
   }
   #clock { color: #fff; font-size: 15px; font-weight: 600; letter-spacing: .5px; }
-  #agents { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  #agents { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; pointer-events: all; }
   .agent-pill {
     padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
     background: rgba(255,255,255,.12); color: #fff; backdrop-filter: blur(6px);
+    transition: background .2s;
   }
-  .agent-pill.active { background: rgba(80,220,100,.35); }
-  .agent-pill.busy   { background: rgba(255,180,0,.35); }
+  .agent-pill:hover { background: rgba(255,255,255,.25); }
+  .agent-pill.active { background: rgba(80,220,100,.3); }
+  .agent-pill.active:hover { background: rgba(80,220,100,.5); }
 
   #panel {
     position: fixed; bottom: 0; left: 0; right: 0;
@@ -105,13 +107,7 @@
 
 <div id="hud">
   <span id="clock">--:--</span>
-  <div id="agents">
-    <span class="agent-pill active">Navet</span>
-    <span class="agent-pill">Webster</span>
-    <span class="agent-pill busy">Morse</span>
-    <span class="agent-pill">Saga</span>
-    <span class="agent-pill">Pascal</span>
-  </div>
+  <div id="agents" id="agent-pills"></div>
 </div>
 
 <div id="mailbadge">📬</div>
@@ -159,11 +155,26 @@ const BUILDINGS = [
     actions:[{label:'Öppna Telegram', url:'https://t.me/Oliverprivat_bot'}, {label:'Skicka notis', chat:true}] },
 ];
 
+// Activities per agent (rotates randomly)
+const ACTIVITIES = {
+  viktor:  ['Håller morgonmöte','Delegerar uppgifter','Planerar veckan','Briefar Oliver','Följer upp agenter'],
+  webster: ['Kodar ny landningssida','Granskar UI-design','Kollar analytics','Pushad ny feature','Testar responsiv layout'],
+  saga:    ['Söker i arkivet','Skriver bygglogg','Organiserar filer','Läser gammal spec','Indexerar minnen'],
+  pascal:  ['Kör deploy-pipeline','Testar CI/CD','Fixar GitHub Actions','Reviewar commits','Bygger ny workflow'],
+  morse:   ['Skickar morning-brief','Monitorerar Telegram','Skriver notiser','Testar webhooks','Pollar API:er'],
+};
+
 const AGENTS = [
   { id:'oliver',  name:'Oliver',  color:'#5c8aff', useSingle:true, home:'navet',       role:'Grundare & VD',
     desc:'Bygger Oliver OS från grunden. Styr alla agenter och sätter riktning.',
     greeting:'Hej! Vad kan jag hjälpa dig med idag?',
-    isPlayer: true },
+    isPlayer: true,
+    actions:[{label:'Öppna Navet', url:'../navet/index.html'}] },
+  { id:'viktor',  name:'Viktor',  color:'#e8c94a', sheetCol:0,     home:'radhuset',    role:'Chief of Staff',
+    desc:'President över Oliver OS City. Känner alla agenter, delegerar arbete och håller Oliver uppdaterad.',
+    greeting:'God dag, Oliver! Vad kan jag hjälpa er med?',
+    isCoS: true,
+    actions:[{label:'Daglig briefing', chat:true}, {label:'Delegera uppgift', chat:true}] },
   { id:'webster', name:'Webster', color:'#a3d9a5', sheetCol:1,     home:'webbglans',   role:'Webb & Design',
     desc:'Sköter Webbglans-projektet och frontend. Specialiserad på UI/UX och webbutveckling.',
     greeting:'Hej! Pratar vi webb? Jag är redo!',
@@ -222,37 +233,72 @@ function updateClock() {
   const d=new Date(), h=d.getHours(), m=String(d.getMinutes()).padStart(2,'0');
   const e=['🌙','🌙','🌙','🌙','🌙','🌅','🌅','☀️','☀️','☀️','☀️','☀️','☀️','☀️','☀️','☀️','☀️','☀️','☀️','🌆','🌆','🌙','🌙','🌙'];
   document.getElementById('clock').textContent = `${e[h]} ${String(h).padStart(2,'0')}:${m}`;
+  // Update agent pills
+  const pillBox = document.getElementById('agents');
+  if (pillBox && chars.length) {
+    pillBox.innerHTML = '';
+    chars.filter(c=>!c.isPlayer).forEach(c=>{
+      const p = document.createElement('span');
+      p.className = 'agent-pill' + (c.state==='working'?' active':'');
+      p.textContent = (c.state==='working'?'🟢 ':'🚶 ') + c.name;
+      p.title = c.activity || c.role;
+      p.style.cursor = 'pointer';
+      p.addEventListener('click', ()=>ringChar(c));
+      pillBox.appendChild(p);
+    });
+  }
 }
 
 // Characters
 const chars = AGENTS.map((a,i) => {
-  const homeB = BUILDINGS.find(b=>b.id===a.home) || BUILDINGS[i];
+  const homeB = BUILDINGS.find(b=>b.id===a.home) || BUILDINGS[i % BUILDINGS.length];
+  const acts = ACTIVITIES[a.id] || [];
   return {
     ...a,
     x: homeB.x * innerWidth,
     y: homeB.y * innerHeight,
     tx:0, ty:0, speed: .35+Math.random()*.25,
-    waitTimer: i*80+Math.random()*120,
+    waitTimer: i*70+Math.random()*100,
     facing:'down', walkFrame:0, walkTick:0,
     atHome: false,
+    state: 'wandering',    // 'working' | 'wandering' | 'idle'
+    activity: acts[0] || '',
+    activityTimer: 400+Math.floor(Math.random()*600),
+    callRipple: 0,         // animation for ring effect
   };
 });
 
+function pickActivity(c) {
+  const acts = ACTIVITIES[c.id] || [];
+  if (!acts.length) return;
+  c.activity = acts[Math.floor(Math.random()*acts.length)];
+  c.activityTimer = 400+Math.floor(Math.random()*500);
+}
+
 function pickTarget(c) {
-  // 50% chance to go home, otherwise random
-  const goHome = Math.random() < 0.5;
+  if (c.isPlayer) return;
+  // Viktor stays near Rådhuset most of the time
+  const homeWeight = c.isCoS ? 0.75 : 0.45;
+  const goHome = Math.random() < homeWeight;
   const pool = goHome ? [BUILDINGS.find(b=>b.id===c.home)||BUILDINGS[0]] : BUILDINGS;
   const b = pool[Math.floor(Math.random()*pool.length)];
   c.tx = b.x*canvas.width  + (Math.random()-.5)*45;
   c.ty = b.y*canvas.height + (Math.random()-.5)*30;
   c.atHome = b.id === c.home;
-  // Stay longer at home building
-  c.waitTimer = c.atHome ? 300+Math.random()*400 : 120+Math.random()*200;
+  c.state = c.atHome ? 'working' : 'wandering';
+  c.waitTimer = c.atHome ? 350+Math.random()*450 : 100+Math.random()*180;
 }
-chars.forEach(c=>pickTarget(c));
+chars.forEach(c=>{ if (!c.isPlayer) pickTarget(c); });
+
+let hoveredBuilding = null;
+let pendingChat = null;   // char Oliver is walking toward
+let activeChar  = null;   // char panel is open for
+let callingChar = null;   // char being "rung" (immediate panel, no walk)
+
+function getOliver() { return chars.find(c=>c.id==='oliver'); }
 
 function stepChars() {
-  // If Oliver is walking to meet someone, steer him there
+  // Oliver walks toward pendingChat target
   if (pendingChat) {
     const oliver = getOliver();
     if (oliver) {
@@ -264,13 +310,20 @@ function stepChars() {
         const target = pendingChat;
         pendingChat = null;
         walkInd.classList.remove('visible');
-        oliver.waitTimer = 300; // Oliver stays put for the conversation
-        openCharPanel(target);
+        oliver.waitTimer = 400;
+        openCharPanel(target, 'walkin');
       }
     }
   }
 
   chars.forEach(c => {
+    // Activity rotation
+    if (--c.activityTimer <= 0) pickActivity(c);
+
+    // Ring ripple animation
+    if (c.callRipple > 0) c.callRipple--;
+
+    if (c.isPlayer) return; // Oliver steered manually
     if (c.waitTimer-- > 0) {
       if (c.waitTimer <= 0) c.walkTick = 0;
       return;
@@ -284,11 +337,13 @@ function stepChars() {
   });
 }
 
-let hoveredBuilding = null;
-let pendingChat = null;   // char Oliver is walking toward
-let activeChar  = null;   // char panel is open for
-
-function getOliver() { return chars.find(c=>c.id==='oliver'); }
+// Oliver wander: tap on empty map → Oliver walks there
+canvas.addEventListener('dblclick', e => {
+  const oliver = getOliver();
+  if (!oliver) return;
+  if (hitChar(e.clientX,e.clientY) || hitBuilding(e.clientX,e.clientY)) return;
+  oliver.tx = e.clientX; oliver.ty = e.clientY; oliver.waitTimer = -99;
+});
 
 function hitBuilding(px,py) {
   return BUILDINGS.find(b => Math.hypot(px-b.x*canvas.width, py-b.y*canvas.height)<60);
@@ -314,15 +369,23 @@ function setAgentColor(color) {
   panel.style.setProperty('--agent-color', color);
 }
 
-function renderActions(actions) {
+function renderActions(actions, extraBtns) {
   const el = document.getElementById('panel-actions');
   el.innerHTML = '';
   (actions||[]).forEach((a,i) => {
     const btn = document.createElement('button');
     btn.className = 'panel-btn' + (i===0?' primary':'');
     btn.textContent = a.label;
-    if (a.url) btn.onclick = () => window.open(a.url, '_blank');
+    if (a.url)  btn.onclick = () => window.open(a.url, '_blank');
     if (a.chat) btn.onclick = () => { chatSection.classList.add('visible'); chatInput.focus(); };
+    if (a.fn)   btn.onclick = a.fn;
+    el.appendChild(btn);
+  });
+  (extraBtns||[]).forEach(a => {
+    const btn = document.createElement('button');
+    btn.className = 'panel-btn';
+    btn.textContent = a.label;
+    if (a.fn) btn.onclick = a.fn;
     el.appendChild(btn);
   });
 }
@@ -349,22 +412,49 @@ function openBuildingPanel(b) {
   panel.classList.add('open');
 }
 
-function openCharPanel(c) {
+const CHAR_ICONS = {oliver:'👤', viktor:'🏛️', webster:'🌐', saga:'📚', pascal:'⚙️', morse:'📡'};
+
+function buildViktorBriefing() {
+  const lines = chars
+    .filter(c => !c.isPlayer && !c.isCoS)
+    .map(c => `• ${c.name} (${c.role}): ${c.state==='working'?'🟢 Jobbar':'🚶 Vandrar'} — ${c.activity||'inget just nu'}`);
+  return 'Här är nuläget i staden:\n\n' + lines.join('\n');
+}
+
+function openCharPanel(c, mode) {
+  // mode: 'walkin' = Oliver just arrived, 'ring' = remote call
   activeChar = c;
   setAgentColor(c.color);
   const av = document.getElementById('panel-avatar');
   av.className = 'char-avatar';
-  av.style.fontSize = '22px';
-  av.textContent = {oliver:'👤', webster:'🌐', saga:'📚', pascal:'⚙️', morse:'📡'}[c.id] || '🤖';
+  av.textContent = CHAR_ICONS[c.id] || '🤖';
   document.getElementById('panel-title').textContent = c.name;
-  document.getElementById('panel-subtitle').textContent = c.role;
+  document.getElementById('panel-subtitle').textContent = c.role + (c.activity ? '  ·  ' + c.activity : '');
   document.getElementById('panel-desc').textContent = c.desc;
   chatMsgs.innerHTML = '';
   chatSection.classList.add('visible');
-  if (c.greeting) addChatMsg(c.greeting, 'agent');
-  renderActions(c.actions || []);
+
+  // Greeting varies by mode
+  const greeting = mode==='ring'
+    ? `[Svarar på samtal] ${c.greeting||'Hej!'}`
+    : c.isCoS ? buildViktorBriefing()
+    : (c.greeting || 'Hej!');
+  addChatMsg(greeting, 'agent');
+
+  // Extra buttons: Ring (if walkin) or Gå dit (if ring)
+  const extra = c.isPlayer ? [] : mode==='ring'
+    ? [{label:'🚶 Gå dit', fn:()=>{ closePanel(); walkOliverTo(c); }}]
+    : [{label:'📞 Ring igen', fn:()=>ringChar(c)}];
+
+  renderActions(c.actions || [], extra);
   panel.classList.add('open');
   chatInput.focus();
+}
+
+function ringChar(c) {
+  // Immediate panel open (phone call metaphor)
+  c.callRipple = 60;
+  openCharPanel(c, 'ring');
 }
 
 // Chat send
@@ -374,16 +464,31 @@ document.getElementById('chat-form').addEventListener('submit', async e => {
   if (!msg || !activeChar) return;
   chatInput.value = '';
   addChatMsg(msg, 'user');
-  // Send to Telegram as proxy for now
-  const text = encodeURIComponent(`💬 [${activeChar.name}]: ${msg}`);
+
+  // Viktor: auto-respond with city briefing on keyword
+  if (activeChar.isCoS) {
+    const low = msg.toLowerCase();
+    if (low.includes('status') || low.includes('läge') || low.includes('vad gör') || low.includes('briefing')) {
+      setTimeout(()=>addChatMsg(buildViktorBriefing(), 'agent'), 400);
+      return;
+    }
+    if (low.includes('delegera') || low.includes('be ') || low.includes('skicka')) {
+      setTimeout(()=>addChatMsg('Förstår! Jag vidarebefordrar uppdraget till rätt agent. Skickar via Telegram...', 'agent'), 300);
+    }
+  }
+
+  const prefix = activeChar.isCoS ? '🏛️ [Viktor → Oliver]' : `💬 [${activeChar.name}]`;
+  const text = encodeURIComponent(`${prefix}: ${msg}`);
   const tgUrl = `https://api.telegram.org/bot8694494274:AAFCL0XZnHf236dN5OSseQMAxkomCocN8os/sendMessage?chat_id=8290401348&text=${text}`;
   const typing = document.createElement('div');
   typing.className = 'chat-msg agent typing'; typing.textContent = '...';
   chatMsgs.appendChild(typing);
+  chatMsgs.scrollTop = chatMsgs.scrollHeight;
   try {
     await fetch(tgUrl);
     typing.remove();
-    addChatMsg(`Meddelandet har skickats till ${activeChar.name}! 📬`, 'agent');
+    if (!activeChar.isCoS)
+      addChatMsg(`Skickat! ${activeChar.name} hör av sig via Telegram. 📬`, 'agent');
   } catch {
     typing.remove();
     addChatMsg('Kunde inte skicka just nu.', 'agent');
@@ -392,9 +497,9 @@ document.getElementById('chat-form').addEventListener('submit', async e => {
 
 // Walk Oliver to character, then open panel
 function walkOliverTo(c) {
-  if (c.id === 'oliver') { openCharPanel(c); return; }
+  if (c.id === 'oliver') { openCharPanel(c, 'walkin'); return; }
   const oliver = getOliver();
-  if (!oliver) { openCharPanel(c); return; }
+  if (!oliver) { openCharPanel(c, 'walkin'); return; }
   pendingChat = c;
   walkInd.textContent = `🚶 Oliver går till ${c.name}...`;
   walkInd.classList.add('visible');
@@ -406,7 +511,11 @@ canvas.addEventListener('mousemove', e => {
 });
 canvas.addEventListener('click', e => {
   const c = hitChar(e.clientX, e.clientY);
-  if (c) { walkOliverTo(c); return; }
+  if (c) {
+    // Oliver = open directly; others = walk to them
+    c.isPlayer ? openCharPanel(c,'walkin') : walkOliverTo(c);
+    return;
+  }
   const b = hitBuilding(e.clientX, e.clientY);
   if (b) { openBuildingPanel(b); return; }
   closePanel();
@@ -414,7 +523,7 @@ canvas.addEventListener('click', e => {
 canvas.addEventListener('touchend', e => {
   const t = e.changedTouches[0];
   const c = hitChar(t.clientX, t.clientY);
-  if (c) { walkOliverTo(c); return; }
+  if (c) { c.isPlayer ? openCharPanel(c,'walkin') : walkOliverTo(c); return; }
   const b = hitBuilding(t.clientX, t.clientY);
   if (b) openBuildingPanel(b);
 });
@@ -504,18 +613,44 @@ function drawChar(c) {
     ctx.fillStyle=c.color; ctx.fill();
   }
   ctx.restore();
-  // Name tag with role
+
+  // Ring ripple animation
+  if (c.callRipple > 0) {
+    const r = (60 - c.callRipple) / 60;
+    ctx.beginPath(); ctx.arc(c.x, c.y-SZ*.3, SZ*.5 + r*SZ*.4, 0, Math.PI*2);
+    ctx.strokeStyle = `rgba(255,220,80,${1-r})`; ctx.lineWidth = 2; ctx.stroke();
+  }
+
+  // Name tag
   ctx.font='bold 9px -apple-system,sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
   const tw=ctx.measureText(c.name).width+10;
-  const tagY = c.y-SZ*.82;
-  ctx.fillStyle='rgba(0,0,0,.65)';
+  const tagY = c.y-SZ*.85;
+  ctx.fillStyle='rgba(0,0,0,.7)';
   if (ctx.roundRect) ctx.roundRect(c.x-tw/2, tagY-7, tw, 14, 4);
   else ctx.rect(c.x-tw/2, tagY-7, tw, 14);
   ctx.fill();
-  // Color accent line
-  ctx.fillStyle=c.color;
-  ctx.fillRect(c.x-tw/2, tagY-7, 3, 14);
+  ctx.fillStyle=c.color; ctx.fillRect(c.x-tw/2, tagY-7, 3, 14);
   ctx.fillStyle='#fff'; ctx.fillText(c.name, c.x+1, tagY);
+
+  // Activity bubble (working state, non-player)
+  if (!c.isPlayer && c.state==='working' && c.activity) {
+    const aFont = '8px -apple-system,sans-serif';
+    ctx.font = aFont;
+    const aw = ctx.measureText(c.activity).width + 10;
+    const ax = c.x, ay = tagY - 18;
+    ctx.fillStyle='rgba(0,0,0,.55)';
+    if (ctx.roundRect) ctx.roundRect(ax-aw/2, ay-7, aw, 13, 3);
+    else ctx.rect(ax-aw/2, ay-7, aw, 13);
+    ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,.7)'; ctx.fillText(c.activity, ax, ay);
+  }
+
+  // State dot
+  if (!c.isPlayer) {
+    const dotColor = c.state==='working' ? '#7fff7f' : c.state==='idle' ? '#aaa' : '#ffcc44';
+    ctx.beginPath(); ctx.arc(c.x+tw/2-4, tagY-5, 3.5, 0, Math.PI*2);
+    ctx.fillStyle=dotColor; ctx.fill();
+  }
 }
 
 let tick=0;
