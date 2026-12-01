@@ -102,11 +102,11 @@ const BUILDINGS = [
 
 // Sprite sheet: 5 cols (old-oliver, webster, saga, pascal, morse)
 const AGENTS = [
-  { id:'oliver',  name:'Oliver',  color:'#5c8aff', useSingle:true },
-  { id:'webster', name:'Webster', color:'#a3d9a5', sheetCol:1 },
-  { id:'saga',    name:'Saga',    color:'#f4c97a', sheetCol:2 },
-  { id:'pascal',  name:'Pascal',  color:'#ff9966', sheetCol:3 },
-  { id:'morse',   name:'Morse',   color:'#c9a0dc', sheetCol:4 },
+  { id:'oliver',  name:'Oliver',  color:'#5c8aff', useSingle:true, home:'navet',       role:'Grundare & VD',         desc:'Bygger Oliver OS från grunden.' },
+  { id:'webster', name:'Webster', color:'#a3d9a5', sheetCol:1,     home:'webbglans',   role:'Webb & Design',          desc:'Sköter Webbglans och frontend.' },
+  { id:'saga',    name:'Saga',    color:'#f4c97a', sheetCol:2,     home:'valvet',      role:'Arkiv & Minne',          desc:'Håller koll på all dokumentation.' },
+  { id:'pascal',  name:'Pascal',  color:'#ff9966', sheetCol:3,     home:'verkstaden',  role:'Build & Deploy',         desc:'Kör pipelines och deployments.' },
+  { id:'morse',   name:'Morse',   color:'#c9a0dc', sheetCol:4,     home:'morsetornet', role:'Kommunikation & Notis',  desc:'Skickar Telegram och hanterar notiser.' },
 ];
 
 const canvas = document.getElementById('canvas');
@@ -152,20 +152,29 @@ function updateClock() {
 }
 
 // Characters
-const chars = AGENTS.map((a,i) => ({
-  ...a,
-  x: BUILDINGS[i].x * innerWidth,
-  y: BUILDINGS[i].y * innerHeight,
-  tx:0, ty:0, speed: .4+Math.random()*.3,
-  waitTimer: i*60+Math.random()*120,
-  facing:'down', walkFrame:0, walkTick:0,
-}));
+const chars = AGENTS.map((a,i) => {
+  const homeB = BUILDINGS.find(b=>b.id===a.home) || BUILDINGS[i];
+  return {
+    ...a,
+    x: homeB.x * innerWidth,
+    y: homeB.y * innerHeight,
+    tx:0, ty:0, speed: .35+Math.random()*.25,
+    waitTimer: i*80+Math.random()*120,
+    facing:'down', walkFrame:0, walkTick:0,
+    atHome: false,
+  };
+});
 
 function pickTarget(c) {
-  const b = BUILDINGS[Math.floor(Math.random()*BUILDINGS.length)];
-  c.tx = b.x*canvas.width  + (Math.random()-.5)*50;
-  c.ty = b.y*canvas.height + (Math.random()-.5)*35;
-  c.waitTimer = 150+Math.random()*250;
+  // 50% chance to go home, otherwise random
+  const goHome = Math.random() < 0.5;
+  const pool = goHome ? [BUILDINGS.find(b=>b.id===c.home)||BUILDINGS[0]] : BUILDINGS;
+  const b = pool[Math.floor(Math.random()*pool.length)];
+  c.tx = b.x*canvas.width  + (Math.random()-.5)*45;
+  c.ty = b.y*canvas.height + (Math.random()-.5)*30;
+  c.atHome = b.id === c.home;
+  // Stay longer at home building
+  c.waitTimer = c.atHome ? 300+Math.random()*400 : 120+Math.random()*200;
 }
 chars.forEach(c=>pickTarget(c));
 
@@ -181,43 +190,96 @@ function stepChars() {
   });
 }
 
+let hoveredBuilding = null;
+
 function hitBuilding(px,py) {
-  return BUILDINGS.find(b => Math.hypot(px-b.x*canvas.width, py-b.y*canvas.height)<55);
+  return BUILDINGS.find(b => Math.hypot(px-b.x*canvas.width, py-b.y*canvas.height)<60);
+}
+function hitChar(px,py) {
+  return chars.find(c => Math.hypot(px-c.x, py-c.y)<SZ*.6);
 }
 
 // Panel
 const panel = document.getElementById('panel');
 document.getElementById('panel-close').onclick = () => panel.classList.remove('open');
-function openPanel(b) {
+function openBuildingPanel(b) {
+  const residents = chars.filter(c=>c.home===b.id);
+  const who = residents.length ? ' · ' + residents.map(c=>c.name).join(', ') : '';
   document.getElementById('panel-title').textContent = b.icon+' '+b.name;
-  document.getElementById('panel-desc').textContent  = b.desc;
+  document.getElementById('panel-desc').textContent  = b.desc + who;
   document.getElementById('panel-action').textContent = b.action;
   panel.classList.add('open');
 }
+function openCharPanel(c) {
+  const homeB = BUILDINGS.find(b=>b.id===c.home);
+  document.getElementById('panel-title').textContent = c.name;
+  document.getElementById('panel-desc').textContent  = c.role + (homeB ? ' · Bas: '+homeB.name : '');
+  document.getElementById('panel-action').textContent = 'Chatta med '+c.name;
+  panel.classList.add('open');
+}
+canvas.addEventListener('mousemove', e => {
+  hoveredBuilding = hitBuilding(e.clientX, e.clientY);
+  canvas.style.cursor = (hoveredBuilding || hitChar(e.clientX,e.clientY)) ? 'pointer' : 'default';
+});
 canvas.addEventListener('click', e => {
-  const b=hitBuilding(e.clientX,e.clientY);
-  b ? openPanel(b) : panel.classList.remove('open');
+  const c = hitChar(e.clientX, e.clientY);
+  if (c) { openCharPanel(c); return; }
+  const b = hitBuilding(e.clientX, e.clientY);
+  b ? openBuildingPanel(b) : panel.classList.remove('open');
 });
 canvas.addEventListener('touchend', e => {
-  const t=e.changedTouches[0], b=hitBuilding(t.clientX,t.clientY);
-  if(b) openPanel(b);
+  const t=e.changedTouches[0];
+  const c=hitChar(t.clientX,t.clientY);
+  if(c){ openCharPanel(c); return; }
+  const b=hitBuilding(t.clientX,t.clientY);
+  if(b) openBuildingPanel(b);
 });
 
 // Draw
 const SZ = 60;
 function drawBuilding(b) {
   const bx=b.x*canvas.width, by=b.y*canvas.height;
+  const hovered = hoveredBuilding && hoveredBuilding.id===b.id;
+  const residents = chars.filter(c=>c.home===b.id && c.atHome && c.waitTimer>0);
+  const active = residents.length > 0;
+
+  // Glow when hovered or resident is home
+  if (hovered || active) {
+    ctx.save();
+    ctx.shadowColor = hovered ? '#fff' : b.color;
+    ctx.shadowBlur = hovered ? 18 : 10;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(bx-38,by-46,76,54,12);
+    else ctx.rect(bx-38,by-46,76,54);
+    ctx.fillStyle = 'transparent';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Ground shadow
   ctx.beginPath(); ctx.ellipse(bx,by+30,34,10,0,0,Math.PI*2);
   ctx.fillStyle='rgba(0,0,0,.2)'; ctx.fill();
+
+  // Building box
   ctx.beginPath();
   if (ctx.roundRect) ctx.roundRect(bx-38,by-46,76,54,12);
-  else { ctx.rect(bx-38,by-46,76,54); }
-  ctx.fillStyle=b.color+'cc'; ctx.fill();
-  ctx.strokeStyle=b.color; ctx.lineWidth=2; ctx.stroke();
+  else ctx.rect(bx-38,by-46,76,54);
+  ctx.fillStyle = b.color+(hovered?'ee':'cc');
+  ctx.fill();
+  ctx.strokeStyle = hovered ? '#fff' : b.color;
+  ctx.lineWidth = hovered ? 2.5 : 1.5;
+  ctx.stroke();
+
   ctx.font='26px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
   ctx.fillText(b.icon,bx,by-19);
   ctx.font='bold 10px -apple-system,sans-serif'; ctx.fillStyle='#fff';
   ctx.fillText(b.name,bx,by+16);
+
+  // Active dot
+  if (active) {
+    ctx.beginPath(); ctx.arc(bx+32, by-40, 5, 0, Math.PI*2);
+    ctx.fillStyle = '#7fff7f'; ctx.fill();
+  }
 }
 
 function drawChar(c) {
@@ -258,12 +320,18 @@ function drawChar(c) {
     ctx.fillStyle=c.color; ctx.fill();
   }
   ctx.restore();
-  // Name tag
+  // Name tag with role
   ctx.font='bold 9px -apple-system,sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
   const tw=ctx.measureText(c.name).width+10;
-  ctx.fillStyle='rgba(0,0,0,.55)';
-  ctx.fillRect(c.x-tw/2, c.y-SZ*.8-15, tw, 13);
-  ctx.fillStyle='#fff'; ctx.fillText(c.name,c.x,c.y-SZ*.8-9);
+  const tagY = c.y-SZ*.82;
+  ctx.fillStyle='rgba(0,0,0,.65)';
+  if (ctx.roundRect) ctx.roundRect(c.x-tw/2, tagY-7, tw, 14, 4);
+  else ctx.rect(c.x-tw/2, tagY-7, tw, 14);
+  ctx.fill();
+  // Color accent line
+  ctx.fillStyle=c.color;
+  ctx.fillRect(c.x-tw/2, tagY-7, 3, 14);
+  ctx.fillStyle='#fff'; ctx.fillText(c.name, c.x+1, tagY);
 }
 
 let tick=0;
