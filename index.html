@@ -27,26 +27,63 @@
 
   #panel {
     position: fixed; bottom: 0; left: 0; right: 0;
-    background: rgba(15,15,30,.92); backdrop-filter: blur(16px);
-    border-top: 1px solid rgba(255,255,255,.1);
-    padding: 20px 20px 36px;
+    background: rgba(10,10,24,.95); backdrop-filter: blur(20px);
+    border-top: 1px solid rgba(255,255,255,.08);
+    padding: 18px 20px 40px;
     transform: translateY(100%);
     transition: transform .3s cubic-bezier(.4,0,.2,1);
-    z-index: 20; color: #fff;
+    z-index: 20; color: #fff; max-height: 70vh; overflow-y: auto;
   }
   #panel.open { transform: translateY(0); }
-  #panel h2 { font-size: 18px; margin-bottom: 6px; }
-  #panel p  { font-size: 13px; opacity: .6; margin-bottom: 14px; }
+  #panel-header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  #panel-avatar {
+    width: 44px; height: 44px; border-radius: 50%;
+    background: rgba(255,255,255,.1); display: flex; align-items: center;
+    justify-content: center; font-size: 22px; flex-shrink: 0;
+    border: 2px solid rgba(255,255,255,.15);
+  }
+  #panel-avatar.char-avatar { border-color: var(--agent-color, #5c8aff); }
+  #panel-titles h2 { font-size: 17px; margin: 0 0 2px; }
+  #panel-titles p  { font-size: 12px; opacity: .5; margin: 0; }
+  #panel-desc { font-size: 13px; opacity: .7; margin-bottom: 14px; line-height: 1.5; }
   #panel-close {
-    position: absolute; top: 16px; right: 16px;
-    background: rgba(255,255,255,.1); border: none; color: #fff;
-    width: 30px; height: 30px; border-radius: 50%; cursor: pointer; font-size: 16px;
+    position: absolute; top: 14px; right: 14px;
+    background: rgba(255,255,255,.08); border: none; color: #fff;
+    width: 28px; height: 28px; border-radius: 50%; cursor: pointer; font-size: 15px;
   }
+  #panel-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
   .panel-btn {
-    padding: 9px 18px; border-radius: 8px; border: none; cursor: pointer;
-    background: rgba(255,255,255,.12); color: #fff; font-size: 13px;
+    padding: 8px 16px; border-radius: 8px; border: none; cursor: pointer;
+    background: rgba(255,255,255,.1); color: #fff; font-size: 12px; font-weight: 500;
   }
-  .panel-btn.primary { background: #5c8aff; }
+  .panel-btn.primary { background: var(--agent-color, #5c8aff); }
+  .panel-btn:hover { opacity: .85; }
+  #panel-chat { display: none; border-top: 1px solid rgba(255,255,255,.07); padding-top: 14px; }
+  #panel-chat.visible { display: block; }
+  #chat-messages {
+    min-height: 60px; max-height: 180px; overflow-y: auto;
+    margin-bottom: 10px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .chat-msg { padding: 8px 12px; border-radius: 10px; font-size: 13px; line-height: 1.4; max-width: 90%; }
+  .chat-msg.user { background: rgba(92,138,255,.25); align-self: flex-end; }
+  .chat-msg.agent { background: rgba(255,255,255,.08); align-self: flex-start; }
+  .chat-msg.typing { opacity: .5; font-style: italic; }
+  #chat-form { display: flex; gap: 8px; }
+  #chat-input {
+    flex: 1; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12);
+    border-radius: 8px; padding: 9px 12px; color: #fff; font-size: 13px; outline: none;
+  }
+  #chat-send {
+    background: var(--agent-color, #5c8aff); border: none; border-radius: 8px;
+    color: #fff; padding: 9px 14px; cursor: pointer; font-size: 13px;
+  }
+  #walk-indicator {
+    position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,.7); color: #fff; padding: 6px 14px; border-radius: 999px;
+    font-size: 12px; pointer-events: none; z-index: 15;
+    opacity: 0; transition: opacity .3s;
+  }
+  #walk-indicator.visible { opacity: 1; }
 
   #mailbadge {
     position: fixed; top: 48px; right: 16px;
@@ -79,11 +116,26 @@
 
 <div id="mailbadge">📬</div>
 
+<div id="walk-indicator">🚶 Oliver är på väg...</div>
+
 <div id="panel">
   <button id="panel-close">✕</button>
-  <h2 id="panel-title"></h2>
+  <div id="panel-header">
+    <div id="panel-avatar">?</div>
+    <div id="panel-titles">
+      <h2 id="panel-title"></h2>
+      <p id="panel-subtitle"></p>
+    </div>
+  </div>
   <p id="panel-desc"></p>
-  <div><button class="panel-btn primary" id="panel-action"></button></div>
+  <div id="panel-actions"></div>
+  <div id="panel-chat">
+    <div id="chat-messages"></div>
+    <form id="chat-form">
+      <input id="chat-input" type="text" placeholder="Skriv ett meddelande..." autocomplete="off">
+      <button id="chat-send" type="submit">↑</button>
+    </form>
+  </div>
 </div>
 
 <script>
@@ -91,22 +143,43 @@ const SUPABASE_URL = 'https://eiixsjcqcmgcullkjjhp.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVpaXhzamNxY21nY3VsbGtqamhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3MzIwMjI3NDIsImV4cCI6MjA0NzU5ODc0Mn0.4MvTMqSjCsrjT7uCsXJYNPfHuRRVVBSQjMFaKLUoBFY';
 
 const BUILDINGS = [
-  { id:'navet',       name:'Navet',        desc:'Olivers hem & HQ',     icon:'🏠', color:'#7ec8e3', x:.28, y:.35, action:'Öppna Navet' },
-  { id:'radhuset',    name:'Rådhuset',     desc:'Mainbot-centralen',    icon:'🏛️', color:'#b8a9e3', x:.62, y:.26, action:'Chatta med Mainbot' },
-  { id:'webbglans',   name:'Webbglans',    desc:'Web agency studio',    icon:'🌐', color:'#a3d9a5', x:.18, y:.58, action:'Öppna projekt' },
-  { id:'toolshop',    name:'AI Toolshop',  desc:'Verktyg & plugins',    icon:'🔧', color:'#f4c97a', x:.50, y:.62, action:'Bläddra verktyg' },
-  { id:'valvet',      name:'Valvet',       desc:'Cloud MD & arkiv',     icon:'🗄️', color:'#f0a0a0', x:.76, y:.57, action:'Öppna valvet' },
-  { id:'verkstaden',  name:'Verkstaden',   desc:'Build & deploy',       icon:'⚙️', color:'#ffd97d', x:.36, y:.74, action:'Senaste builds' },
-  { id:'morsetornet', name:'Morse-tornet', desc:'Kommunikation & notis',icon:'📡', color:'#c9a0dc', x:.83, y:.40, action:'Öppna Telegram' },
+  { id:'navet',       name:'Navet',        desc:'Olivers hem & HQ — central för allt Oliver OS.',   icon:'🏠', color:'#7ec8e3', x:.28, y:.35,
+    actions:[{label:'Öppna Navet', url:'../navet/index.html'}, {label:'Daily Brief', url:'../navet/brief.html'}] },
+  { id:'radhuset',    name:'Rådhuset',     desc:'Mainbot-centralen — koordinerar alla agenter.',     icon:'🏛️', color:'#b8a9e3', x:.62, y:.26,
+    actions:[{label:'Chatta med Mainbot', chat:true}] },
+  { id:'webbglans',   name:'Webbglans',    desc:'Web agency studio — Olivers webbprojekt.',          icon:'🌐', color:'#a3d9a5', x:.18, y:.58,
+    actions:[{label:'Öppna Webbglans', url:'../webbglans/index.html'}, {label:'Senaste projekt', url:'https://github.com/oliverhedman1995-eng'}] },
+  { id:'toolshop',    name:'AI Toolshop',  desc:'Verktyg & plugins — alla AI-verktyg samlade.',      icon:'🔧', color:'#f4c97a', x:.50, y:.62,
+    actions:[{label:'Bläddra verktyg', url:'../my-agent/index.html'}] },
+  { id:'valvet',      name:'Valvet',       desc:'Cloud MD & arkiv — specs, byggloggar, minne.',      icon:'🗄️', color:'#f0a0a0', x:.76, y:.57,
+    actions:[{label:'Öppna Valvet', url:'https://drive.google.com'}, {label:'Bygglogg', url:'https://github.com/oliverhedman1995-eng/oliver-os-city/blob/main/BYGGLOGG.md'}] },
+  { id:'verkstaden',  name:'Verkstaden',   desc:'Build & deploy — GitHub Actions och pipelines.',    icon:'⚙️', color:'#ffd97d', x:.36, y:.74,
+    actions:[{label:'GitHub Actions', url:'https://github.com/oliverhedman1995-eng?tab=repositories'}, {label:'Senaste builds', url:'https://github.com/oliverhedman1995-eng'}] },
+  { id:'morsetornet', name:'Morse-tornet', desc:'Kommunikation — Telegram-bot och notiser.',         icon:'📡', color:'#c9a0dc', x:.83, y:.40,
+    actions:[{label:'Öppna Telegram', url:'https://t.me/Oliverprivat_bot'}, {label:'Skicka notis', chat:true}] },
 ];
 
-// Sprite sheet: 5 cols (old-oliver, webster, saga, pascal, morse)
 const AGENTS = [
-  { id:'oliver',  name:'Oliver',  color:'#5c8aff', useSingle:true, home:'navet',       role:'Grundare & VD',         desc:'Bygger Oliver OS från grunden.' },
-  { id:'webster', name:'Webster', color:'#a3d9a5', sheetCol:1,     home:'webbglans',   role:'Webb & Design',          desc:'Sköter Webbglans och frontend.' },
-  { id:'saga',    name:'Saga',    color:'#f4c97a', sheetCol:2,     home:'valvet',      role:'Arkiv & Minne',          desc:'Håller koll på all dokumentation.' },
-  { id:'pascal',  name:'Pascal',  color:'#ff9966', sheetCol:3,     home:'verkstaden',  role:'Build & Deploy',         desc:'Kör pipelines och deployments.' },
-  { id:'morse',   name:'Morse',   color:'#c9a0dc', sheetCol:4,     home:'morsetornet', role:'Kommunikation & Notis',  desc:'Skickar Telegram och hanterar notiser.' },
+  { id:'oliver',  name:'Oliver',  color:'#5c8aff', useSingle:true, home:'navet',       role:'Grundare & VD',
+    desc:'Bygger Oliver OS från grunden. Styr alla agenter och sätter riktning.',
+    greeting:'Hej! Vad kan jag hjälpa dig med idag?',
+    isPlayer: true },
+  { id:'webster', name:'Webster', color:'#a3d9a5', sheetCol:1,     home:'webbglans',   role:'Webb & Design',
+    desc:'Sköter Webbglans-projektet och frontend. Specialiserad på UI/UX och webbutveckling.',
+    greeting:'Hej! Pratar vi webb? Jag är redo!',
+    actions:[{label:'Öppna Webbglans', url:'../webbglans/index.html'}, {label:'GitHub', url:'https://github.com/oliverhedman1995-eng'}] },
+  { id:'saga',    name:'Saga',    color:'#f4c97a', sheetCol:2,     home:'valvet',      role:'Arkiv & Minne',
+    desc:'Håller koll på all dokumentation, byggloggar och minnen. Söker och hämtar kontext.',
+    greeting:'Hej! Letar vi efter något i arkivet?',
+    actions:[{label:'Öppna Valvet', url:'https://drive.google.com'}, {label:'Sök minnen', chat:true}] },
+  { id:'pascal',  name:'Pascal',  color:'#ff9966', sheetCol:3,     home:'verkstaden',  role:'Build & Deploy',
+    desc:'Kör pipelines, deployments och GitHub Actions. Håller alla repos uppdaterade.',
+    greeting:'Hej! Ska vi deploya något?',
+    actions:[{label:'GitHub Actions', url:'https://github.com/oliverhedman1995-eng?tab=repositories'}, {label:'Deploy status', chat:true}] },
+  { id:'morse',   name:'Morse',   color:'#c9a0dc', sheetCol:4,     home:'morsetornet', role:'Kommunikation & Notis',
+    desc:'Skickar Telegram-notiser och hanterar all kommunikation ut från Oliver OS.',
+    greeting:'Hej! Vill du skicka ett meddelande?',
+    actions:[{label:'Öppna Telegram', url:'https://t.me/Oliverprivat_bot'}, {label:'Skicka notis', chat:true}] },
 ];
 
 const canvas = document.getElementById('canvas');
@@ -179,60 +252,171 @@ function pickTarget(c) {
 chars.forEach(c=>pickTarget(c));
 
 function stepChars() {
+  // If Oliver is walking to meet someone, steer him there
+  if (pendingChat) {
+    const oliver = getOliver();
+    if (oliver) {
+      oliver.tx = pendingChat.x + 20;
+      oliver.ty = pendingChat.y + 15;
+      oliver.waitTimer = -99;
+      const dist = Math.hypot(oliver.x - pendingChat.x, oliver.y - pendingChat.y);
+      if (dist < 55) {
+        const target = pendingChat;
+        pendingChat = null;
+        walkInd.classList.remove('visible');
+        oliver.waitTimer = 300; // Oliver stays put for the conversation
+        openCharPanel(target);
+      }
+    }
+  }
+
   chars.forEach(c => {
-    if (c.waitTimer-- > 0) return;
+    if (c.waitTimer-- > 0) {
+      if (c.waitTimer <= 0) c.walkTick = 0;
+      return;
+    }
     const dx=c.tx-c.x, dy=c.ty-c.y, dist=Math.hypot(dx,dy);
     if (dist<4) { pickTarget(c); return; }
     const s=Math.min(c.speed,dist);
     c.x+=dx/dist*s; c.y+=dy/dist*s;
     c.facing = Math.abs(dx)>Math.abs(dy) ? (dx>0?'right':'left') : (dy>0?'down':'up');
-    if (++c.walkTick%15===0) c.walkFrame=(c.walkFrame+1)%4;
+    c.walkTick++;
   });
 }
 
 let hoveredBuilding = null;
+let pendingChat = null;   // char Oliver is walking toward
+let activeChar  = null;   // char panel is open for
+
+function getOliver() { return chars.find(c=>c.id==='oliver'); }
 
 function hitBuilding(px,py) {
   return BUILDINGS.find(b => Math.hypot(px-b.x*canvas.width, py-b.y*canvas.height)<60);
 }
 function hitChar(px,py) {
-  return chars.find(c => Math.hypot(px-c.x, py-c.y)<SZ*.6);
+  return chars.find(c => Math.hypot(px-c.x, py-c.y) < SZ*.65);
 }
 
-// Panel
-const panel = document.getElementById('panel');
-document.getElementById('panel-close').onclick = () => panel.classList.remove('open');
+// Panel helpers
+const panel      = document.getElementById('panel');
+const walkInd    = document.getElementById('walk-indicator');
+const chatSection= document.getElementById('panel-chat');
+const chatMsgs   = document.getElementById('chat-messages');
+const chatInput  = document.getElementById('chat-input');
+
+function closePanel() {
+  panel.classList.remove('open');
+  activeChar = null;
+}
+document.getElementById('panel-close').onclick = closePanel;
+
+function setAgentColor(color) {
+  panel.style.setProperty('--agent-color', color);
+}
+
+function renderActions(actions) {
+  const el = document.getElementById('panel-actions');
+  el.innerHTML = '';
+  (actions||[]).forEach((a,i) => {
+    const btn = document.createElement('button');
+    btn.className = 'panel-btn' + (i===0?' primary':'');
+    btn.textContent = a.label;
+    if (a.url) btn.onclick = () => window.open(a.url, '_blank');
+    if (a.chat) btn.onclick = () => { chatSection.classList.add('visible'); chatInput.focus(); };
+    el.appendChild(btn);
+  });
+}
+
+function addChatMsg(text, who) {
+  const d = document.createElement('div');
+  d.className = 'chat-msg ' + who;
+  d.textContent = text;
+  chatMsgs.appendChild(d);
+  chatMsgs.scrollTop = chatMsgs.scrollHeight;
+}
+
 function openBuildingPanel(b) {
-  const residents = chars.filter(c=>c.home===b.id);
-  const who = residents.length ? ' · ' + residents.map(c=>c.name).join(', ') : '';
-  document.getElementById('panel-title').textContent = b.icon+' '+b.name;
-  document.getElementById('panel-desc').textContent  = b.desc + who;
-  document.getElementById('panel-action').textContent = b.action;
+  setAgentColor(b.color);
+  document.getElementById('panel-avatar').textContent = b.icon;
+  document.getElementById('panel-avatar').className = 'char-avatar';
+  document.getElementById('panel-title').textContent = b.name;
+  document.getElementById('panel-subtitle').textContent = 'Byggnad';
+  const residents = chars.filter(c=>c.home===b.id && c.atHome);
+  document.getElementById('panel-desc').textContent = b.desc + (residents.length ? ' · Hemma: '+residents.map(c=>c.name).join(', ') : '');
+  chatSection.classList.remove('visible');
+  chatMsgs.innerHTML = '';
+  renderActions(b.actions);
   panel.classList.add('open');
 }
+
 function openCharPanel(c) {
-  const homeB = BUILDINGS.find(b=>b.id===c.home);
+  activeChar = c;
+  setAgentColor(c.color);
+  const av = document.getElementById('panel-avatar');
+  av.className = 'char-avatar';
+  av.style.fontSize = '22px';
+  av.textContent = {oliver:'👤', webster:'🌐', saga:'📚', pascal:'⚙️', morse:'📡'}[c.id] || '🤖';
   document.getElementById('panel-title').textContent = c.name;
-  document.getElementById('panel-desc').textContent  = c.role + (homeB ? ' · Bas: '+homeB.name : '');
-  document.getElementById('panel-action').textContent = 'Chatta med '+c.name;
+  document.getElementById('panel-subtitle').textContent = c.role;
+  document.getElementById('panel-desc').textContent = c.desc;
+  chatMsgs.innerHTML = '';
+  chatSection.classList.add('visible');
+  if (c.greeting) addChatMsg(c.greeting, 'agent');
+  renderActions(c.actions || []);
   panel.classList.add('open');
+  chatInput.focus();
 }
+
+// Chat send
+document.getElementById('chat-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const msg = chatInput.value.trim();
+  if (!msg || !activeChar) return;
+  chatInput.value = '';
+  addChatMsg(msg, 'user');
+  // Send to Telegram as proxy for now
+  const text = encodeURIComponent(`💬 [${activeChar.name}]: ${msg}`);
+  const tgUrl = `https://api.telegram.org/bot8694494274:AAFCL0XZnHf236dN5OSseQMAxkomCocN8os/sendMessage?chat_id=8290401348&text=${text}`;
+  const typing = document.createElement('div');
+  typing.className = 'chat-msg agent typing'; typing.textContent = '...';
+  chatMsgs.appendChild(typing);
+  try {
+    await fetch(tgUrl);
+    typing.remove();
+    addChatMsg(`Meddelandet har skickats till ${activeChar.name}! 📬`, 'agent');
+  } catch {
+    typing.remove();
+    addChatMsg('Kunde inte skicka just nu.', 'agent');
+  }
+});
+
+// Walk Oliver to character, then open panel
+function walkOliverTo(c) {
+  if (c.id === 'oliver') { openCharPanel(c); return; }
+  const oliver = getOliver();
+  if (!oliver) { openCharPanel(c); return; }
+  pendingChat = c;
+  walkInd.textContent = `🚶 Oliver går till ${c.name}...`;
+  walkInd.classList.add('visible');
+}
+
 canvas.addEventListener('mousemove', e => {
   hoveredBuilding = hitBuilding(e.clientX, e.clientY);
   canvas.style.cursor = (hoveredBuilding || hitChar(e.clientX,e.clientY)) ? 'pointer' : 'default';
 });
 canvas.addEventListener('click', e => {
   const c = hitChar(e.clientX, e.clientY);
-  if (c) { openCharPanel(c); return; }
+  if (c) { walkOliverTo(c); return; }
   const b = hitBuilding(e.clientX, e.clientY);
-  b ? openBuildingPanel(b) : panel.classList.remove('open');
+  if (b) { openBuildingPanel(b); return; }
+  closePanel();
 });
 canvas.addEventListener('touchend', e => {
-  const t=e.changedTouches[0];
-  const c=hitChar(t.clientX,t.clientY);
-  if(c){ openCharPanel(c); return; }
-  const b=hitBuilding(t.clientX,t.clientY);
-  if(b) openBuildingPanel(b);
+  const t = e.changedTouches[0];
+  const c = hitChar(t.clientX, t.clientY);
+  if (c) { walkOliverTo(c); return; }
+  const b = hitBuilding(t.clientX, t.clientY);
+  if (b) openBuildingPanel(b);
 });
 
 // Draw
