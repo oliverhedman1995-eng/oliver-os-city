@@ -152,8 +152,63 @@ const BUILDINGS = [
   { id:'verkstaden',  name:'Verkstaden',   desc:'Build & deploy — GitHub Actions och pipelines.',    icon:'⚙️', color:'#ffd97d', x:.36, y:.74,
     actions:[{label:'GitHub Actions', url:'https://github.com/oliverhedman1995-eng?tab=repositories'}, {label:'Senaste builds', url:'https://github.com/oliverhedman1995-eng'}] },
   { id:'morsetornet', name:'Morse-tornet', desc:'Kommunikation — Telegram-bot och notiser.',         icon:'📡', color:'#c9a0dc', x:.83, y:.40,
-    actions:[{label:'Öppna Telegram', url:'https://t.me/Oliverprivat_bot'}, {label:'Skicka notis', chat:true}] },
+    actions:[{label:'Öppna Telegram', url:'https://t.me/Oliverprivat_bot'}, {label:'📲 Skicka notis till klockan', fn:()=>{ sendTelegramNotif('🏙️ Oliver OS City: Manuell notis från Morse-tornet.'); alert('Notis skickad till Telegram!'); }}] },
 ];
+
+// In-app scripted responses per agent (Animal Crossing style)
+const RESPONSES = {
+  viktor: [
+    { keys:['hej','tjena','hallå','god'],  replies:['Välkommen tillbaka, Oliver!','God dag! Vad tar ni er för idag?','Oliver! Perfekt tajming.'] },
+    { keys:['status','läge','vad gör','briefing','hur går'], replies:['__BRIEFING__'] },
+    { keys:['delegera','be ','skicka till','säg till'], replies:['Betrakta det som gjort, Oliver.','Jag vidarebefordrar till rätt agent direkt.','Klart — de är redan på det.'] },
+    { keys:['webster','webb','design'],  replies:['Webster jobbar på Webbglans som vi talar.','Frontendsidan är i goda händer.'] },
+    { keys:['saga','arkiv','minne'],     replies:['Saga håller koll på allt i Valvet.','Dokumentationen är välorganiserad, kan bekräfta.'] },
+    { keys:['pascal','build','deploy'],  replies:['Pascal har pipelines under kontroll.','Senaste deploy gick igenom utan problem.'] },
+    { keys:['morse','telegram','notis'], replies:['Morse bevakar alla kanaler.','Inga missade meddelanden idag.'] },
+    { keys:[], replies:['Noterbart, Oliver.','Jag ser till att det hanteras.','Förstår. Är det något mer?','Klokt resonerat.'] },
+  ],
+  webster: [
+    { keys:['hej','tjena','hallå'],      replies:['Hej! Just i mitt flow med CSS.','Åh, Oliver! Kom och titta på det nya.','Hej hej! Jobbar på responsivitet.'] },
+    { keys:['webb','kod','site','sida'], replies:['Skriver TypeScript just nu, går bra!','Den nya landningssidan är nästan klar.','Kollar Lighthouse-scores — 98! 🎉'] },
+    { keys:['design','ui','ux'],         replies:['Designsystemet håller ihop fint.','Jag ändrade lite på typografin, gillar du det?','Spacingen är nu konsekvent överallt.'] },
+    { keys:['deploy','push','git'],      replies:['Pushade senast igår, Pascal tog hand om resten.','Git är städat, inga konflikter.'] },
+    { keys:[], replies:['Intressant! Noterar det.','Mm, okej!','Ska tänka på det.','Spännande grej, det där.'] },
+  ],
+  saga: [
+    { keys:['hej','tjena','hallå'],      replies:['Åh hej! Håller på med ett register.','Oliver! Jag hittade en gammal spec precis.','Hej! Letar du efter något?'] },
+    { keys:['hitta','sök','finns','var'], replies:['Vänta — söker i arkivet...','Jag tror jag vet var det är!','Kollar indexet nu.'] },
+    { keys:['minne','historik','logg'],  replies:['Byggloggen är uppdaterad till igår.','Minnet är intakt, inget har gått förlorat.','Jag arkiverar allt löpande.'] },
+    { keys:['spec','dokument','readme'], replies:['Specs finns i Valvet, välorganiserade.','READMEs är uppdaterade för varje repo.'] },
+    { keys:[], replies:['Hmm, intressant. Ska jag notera det?','Okej, jag arkiverar det tankegodset.','Noterat!','Jag kollar upp det.'] },
+  ],
+  pascal: [
+    { keys:['hej','tjena','hallå'],      replies:['Yo! Mitt i en pipeline just nu.','Oliver! CI är grön idag 🟢','Hej! Precis deployadde något.'] },
+    { keys:['deploy','bygg','build'],    replies:['Senaste build: 2 min 14s ✅','Allt grön i Actions just nu.','Deployen gick igenom utan problem.'] },
+    { keys:['fel','error','krasch'],     replies:['Inget kritiskt just nu, allt stabilt.','Om något kraschar — jag är på det på 5 min.','Kollar loggarna regelbundet.'] },
+    { keys:['github','actions','ci'],    replies:['Actions kör på varje push, automatiskt.','Workflow-filerna är välskrivna nu.','GitHub rapporterar allt grönt.'] },
+    { keys:[], replies:['Kompilerat och klart!','Noterat. Kör på!','Checkar in det i nästa sprint.','Tänker på det.'] },
+  ],
+  morse: [
+    { keys:['hej','tjena','hallå'],      replies:['Pip pip! Morse här.','Oliver! Precis skickade morning-brief.','Hej! Allt tyst på kanalerna just nu.'] },
+    { keys:['telegram','meddelande','notis'], replies:['Telegram-boten svarar direkt.','Inga missade pingar idag.','Morning-brief skickas 07:00 varje dag.'] },
+    { keys:['skicka','ring','kontakta'], replies:['Jag fixar det! Vem ska få det?','Morsekodat och skickat 📡','Meddelandet är iväg.'] },
+    { keys:['tyst','inget','lugnt'],     replies:['Japp, stilla just nu. Väntar på nästa uppdrag.','Lugnet före stormen kanske?','Bra tid att förbereda templates.'] },
+    { keys:[], replies:['Pip pip!','Noterat och loggat 📡','10-4, Oliver.','Kommunikationskanalen är öppen.'] },
+  ],
+};
+
+function agentReply(c, msg) {
+  const low = msg.toLowerCase();
+  const pool = RESPONSES[c.id];
+  if (!pool) return 'Mm, okej!';
+  for (const entry of pool) {
+    if (!entry.keys.length || entry.keys.some(k => low.includes(k))) {
+      const r = entry.replies[Math.floor(Math.random()*entry.replies.length)];
+      return r === '__BRIEFING__' ? buildViktorBriefing() : r;
+    }
+  }
+  return 'Mm, okej!';
+}
 
 // Activities per agent (rotates randomly)
 const ACTIVITIES = {
@@ -174,7 +229,7 @@ const AGENTS = [
     desc:'President över Oliver OS City. Känner alla agenter, delegerar arbete och håller Oliver uppdaterad.',
     greeting:'God dag, Oliver! Vad kan jag hjälpa er med?',
     isCoS: true,
-    actions:[{label:'Daglig briefing', chat:true}, {label:'Delegera uppgift', chat:true}] },
+    actions:[] },
   { id:'webster', name:'Webster', color:'#a3d9a5', sheetCol:1,     home:'webbglans',   role:'Webb & Design',
     desc:'Sköter Webbglans-projektet och frontend. Specialiserad på UI/UX och webbutveckling.',
     greeting:'Hej! Pratar vi webb? Jag är redo!',
@@ -182,11 +237,11 @@ const AGENTS = [
   { id:'saga',    name:'Saga',    color:'#f4c97a', sheetCol:2,     home:'valvet',      role:'Arkiv & Minne',
     desc:'Håller koll på all dokumentation, byggloggar och minnen. Söker och hämtar kontext.',
     greeting:'Hej! Letar vi efter något i arkivet?',
-    actions:[{label:'Öppna Valvet', url:'https://drive.google.com'}, {label:'Sök minnen', chat:true}] },
+    actions:[{label:'Öppna Valvet', url:'https://drive.google.com'}] },
   { id:'pascal',  name:'Pascal',  color:'#ff9966', sheetCol:3,     home:'verkstaden',  role:'Build & Deploy',
     desc:'Kör pipelines, deployments och GitHub Actions. Håller alla repos uppdaterade.',
     greeting:'Hej! Ska vi deploya något?',
-    actions:[{label:'GitHub Actions', url:'https://github.com/oliverhedman1995-eng?tab=repositories'}, {label:'Deploy status', chat:true}] },
+    actions:[{label:'GitHub Actions', url:'https://github.com/oliverhedman1995-eng?tab=repositories'}] },
   { id:'morse',   name:'Morse',   color:'#c9a0dc', sheetCol:4,     home:'morsetornet', role:'Kommunikation & Notis',
     desc:'Skickar Telegram-notiser och hanterar all kommunikation ut från Oliver OS.',
     greeting:'Hej! Vill du skicka ett meddelande?',
@@ -376,9 +431,8 @@ function renderActions(actions, extraBtns) {
     const btn = document.createElement('button');
     btn.className = 'panel-btn' + (i===0?' primary':'');
     btn.textContent = a.label;
-    if (a.url)  btn.onclick = () => window.open(a.url, '_blank');
-    if (a.chat) btn.onclick = () => { chatSection.classList.add('visible'); chatInput.focus(); };
-    if (a.fn)   btn.onclick = a.fn;
+    if (a.url) btn.onclick = () => window.open(a.url, '_blank');
+    if (a.fn)  btn.onclick = a.fn;
     el.appendChild(btn);
   });
   (extraBtns||[]).forEach(a => {
@@ -432,7 +486,7 @@ function openCharPanel(c, mode) {
   document.getElementById('panel-subtitle').textContent = c.role + (c.activity ? '  ·  ' + c.activity : '');
   document.getElementById('panel-desc').textContent = c.desc;
   chatMsgs.innerHTML = '';
-  chatSection.classList.add('visible');
+  chatSection.classList.add('visible'); // always show chat for characters
 
   // Greeting varies by mode
   const greeting = mode==='ring'
@@ -457,43 +511,30 @@ function ringChar(c) {
   openCharPanel(c, 'ring');
 }
 
-// Chat send
-document.getElementById('chat-form').addEventListener('submit', async e => {
+// Chat send — in-app scripted replies, no Telegram
+document.getElementById('chat-form').addEventListener('submit', e => {
   e.preventDefault();
   const msg = chatInput.value.trim();
   if (!msg || !activeChar) return;
   chatInput.value = '';
   addChatMsg(msg, 'user');
 
-  // Viktor: auto-respond with city briefing on keyword
-  if (activeChar.isCoS) {
-    const low = msg.toLowerCase();
-    if (low.includes('status') || low.includes('läge') || low.includes('vad gör') || low.includes('briefing')) {
-      setTimeout(()=>addChatMsg(buildViktorBriefing(), 'agent'), 400);
-      return;
-    }
-    if (low.includes('delegera') || low.includes('be ') || low.includes('skicka')) {
-      setTimeout(()=>addChatMsg('Förstår! Jag vidarebefordrar uppdraget till rätt agent. Skickar via Telegram...', 'agent'), 300);
-    }
-  }
-
-  const prefix = activeChar.isCoS ? '🏛️ [Viktor → Oliver]' : `💬 [${activeChar.name}]`;
-  const text = encodeURIComponent(`${prefix}: ${msg}`);
-  const tgUrl = `https://api.telegram.org/bot8694494274:AAFCL0XZnHf236dN5OSseQMAxkomCocN8os/sendMessage?chat_id=8290401348&text=${text}`;
+  const delay = 400 + Math.random()*500;
   const typing = document.createElement('div');
   typing.className = 'chat-msg agent typing'; typing.textContent = '...';
-  chatMsgs.appendChild(typing);
-  chatMsgs.scrollTop = chatMsgs.scrollHeight;
-  try {
-    await fetch(tgUrl);
+  chatMsgs.appendChild(typing); chatMsgs.scrollTop = chatMsgs.scrollHeight;
+
+  setTimeout(() => {
     typing.remove();
-    if (!activeChar.isCoS)
-      addChatMsg(`Skickat! ${activeChar.name} hör av sig via Telegram. 📬`, 'agent');
-  } catch {
-    typing.remove();
-    addChatMsg('Kunde inte skicka just nu.', 'agent');
-  }
+    addChatMsg(agentReply(activeChar, msg), 'agent');
+  }, delay);
 });
+
+// Telegram: only for explicit "notify" action from buildings/agents
+async function sendTelegramNotif(text) {
+  const url = `https://api.telegram.org/bot8694494274:AAFCL0XZnHf236dN5OSseQMAxkomCocN8os/sendMessage?chat_id=8290401348&text=${encodeURIComponent(text)}`;
+  try { await fetch(url); } catch {}
+}
 
 // Walk Oliver to character, then open panel
 function walkOliverTo(c) {
