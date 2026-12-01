@@ -2,474 +2,276 @@
 <html lang="sv">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#1a1a2e">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Oliver OS City</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { width: 100%; height: 100%; overflow: hidden; background: #0d0d1a; font-family: 'Space Grotesk', system-ui, sans-serif; }
-
-  #city-canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; cursor: pointer; touch-action: none; }
+  body { background: #0d1117; overflow: hidden; font-family: -apple-system, sans-serif; }
+  #canvas { display: block; touch-action: none; }
 
   #hud {
     position: fixed; top: 0; left: 0; right: 0;
-    display: flex; align-items: center; gap: 8px;
-    padding: 8px 12px; background: rgba(10,10,20,0.85);
-    backdrop-filter: blur(8px); z-index: 10;
-    border-bottom: 1px solid rgba(255,255,255,0.08);
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 16px;
+    background: linear-gradient(to bottom, rgba(0,0,0,.55), transparent);
+    pointer-events: none; z-index: 10;
   }
-  #clock { font-size: 13px; font-weight: 600; color: #fff; min-width: 44px; }
-  #day-label { font-size: 11px; color: rgba(255,255,255,0.4); }
-  #agents { display: flex; gap: 6px; flex: 1; overflow-x: auto; scrollbar-width: none; }
-  #agents::-webkit-scrollbar { display: none; }
+  #clock { color: #fff; font-size: 15px; font-weight: 600; letter-spacing: .5px; }
+  #agents { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
   .agent-pill {
-    display: flex; align-items: center; gap: 4px;
-    padding: 3px 8px; border-radius: 20px; font-size: 11px; font-weight: 500;
-    white-space: nowrap; border: 1px solid transparent; transition: opacity .3s;
+    padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    background: rgba(255,255,255,.12); color: #fff; backdrop-filter: blur(6px);
   }
-  .agent-pill.idle   { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.5); border-color: rgba(255,255,255,0.1); }
-  .agent-pill.active { background: rgba(99,220,130,0.15); color: #63dc82; border-color: rgba(99,220,130,0.3); }
-  .agent-pill.busy   { background: rgba(255,180,50,0.15);  color: #ffb432; border-color: rgba(255,180,50,0.3); }
-  .agent-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .agent-pill.active { background: rgba(80,220,100,.35); }
+  .agent-pill.busy   { background: rgba(255,180,0,.35); }
 
   #panel {
     position: fixed; bottom: 0; left: 0; right: 0;
-    background: rgba(10,10,20,0.95); backdrop-filter: blur(12px);
-    border-top: 1px solid rgba(255,255,255,0.1);
-    padding: 16px; transform: translateY(100%);
-    transition: transform .25s cubic-bezier(.4,0,.2,1); z-index: 20;
-    max-height: 50vh; overflow-y: auto;
+    background: rgba(15,15,30,.92); backdrop-filter: blur(16px);
+    border-top: 1px solid rgba(255,255,255,.1);
+    padding: 20px 20px 36px;
+    transform: translateY(100%);
+    transition: transform .3s cubic-bezier(.4,0,.2,1);
+    z-index: 20; color: #fff;
   }
   #panel.open { transform: translateY(0); }
-  #panel-title { font-size: 16px; font-weight: 700; color: #fff; margin-bottom: 4px; }
-  #panel-sub   { font-size: 12px; color: rgba(255,255,255,0.4); margin-bottom: 12px; }
-  #panel-body  { font-size: 13px; color: rgba(255,255,255,0.7); line-height: 1.6; }
+  #panel h2 { font-size: 18px; margin-bottom: 6px; }
+  #panel p  { font-size: 13px; opacity: .6; margin-bottom: 14px; }
   #panel-close {
-    position: absolute; top: 12px; right: 12px;
-    background: rgba(255,255,255,0.1); border: none; color: #fff;
-    width: 28px; height: 28px; border-radius: 50%; cursor: pointer; font-size: 14px;
+    position: absolute; top: 16px; right: 16px;
+    background: rgba(255,255,255,.1); border: none; color: #fff;
+    width: 30px; height: 30px; border-radius: 50%; cursor: pointer; font-size: 16px;
+  }
+  .panel-btn {
+    padding: 9px 18px; border-radius: 8px; border: none; cursor: pointer;
+    background: rgba(255,255,255,.12); color: #fff; font-size: 13px;
+  }
+  .panel-btn.primary { background: #5c8aff; }
+
+  #mailbadge {
+    position: fixed; top: 48px; right: 16px;
+    background: #ff4444; color: #fff; border-radius: 999px;
+    padding: 2px 7px; font-size: 11px; font-weight: 700;
+    display: none; z-index: 11;
   }
 
-  #mailbox-badge {
-    position: fixed; top: 44px; right: 12px;
-    background: #ff4b4b; color: #fff; font-size: 10px; font-weight: 700;
-    width: 18px; height: 18px; border-radius: 50%;
-    display: flex; align-items: center; justify-content: center;
-    opacity: 0; transition: opacity .3s; z-index: 15;
+  #night-overlay {
+    position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    transition: background 2s;
   }
-  #mailbox-badge.show { opacity: 1; }
 </style>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
+
+<canvas id="canvas"></canvas>
+<div id="night-overlay"></div>
+
 <div id="hud">
-  <span id="clock">00:00</span>
-  <span id="day-label"></span>
+  <span id="clock">--:--</span>
   <div id="agents">
-    <div class="agent-pill idle" data-agent="oliver"><span class="agent-dot"></span>Oliver</div>
-    <div class="agent-pill idle" data-agent="webster"><span class="agent-dot"></span>Webster</div>
-    <div class="agent-pill idle" data-agent="saga"><span class="agent-dot"></span>Saga</div>
-    <div class="agent-pill idle" data-agent="pascal"><span class="agent-dot"></span>Pascal</div>
-    <div class="agent-pill idle" data-agent="morse"><span class="agent-dot"></span>Morse</div>
+    <span class="agent-pill active">Navet</span>
+    <span class="agent-pill">Webster</span>
+    <span class="agent-pill busy">Morse</span>
+    <span class="agent-pill">Saga</span>
+    <span class="agent-pill">Pascal</span>
   </div>
 </div>
 
-<canvas id="city-canvas"></canvas>
-<div id="mailbox-badge">1</div>
+<div id="mailbadge">📬</div>
 
 <div id="panel">
   <button id="panel-close">✕</button>
-  <div id="panel-title">Byggnad</div>
-  <div id="panel-sub">Status</div>
-  <div id="panel-body"></div>
+  <h2 id="panel-title"></h2>
+  <p id="panel-desc"></p>
+  <div><button class="panel-btn primary" id="panel-action"></button></div>
 </div>
 
-<script type="module">
-// ─── CONFIG ────────────────────────────────────────────────────────────────
+<script>
 const SUPABASE_URL = 'https://eiixsjcqcmgcullkjjhp.supabase.co';
-const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVpaXhzamNxY21nY3VsbGtqamhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3MTg5NzA3MDIsImV4cCI6MjAzNDU0NjcwMn0.L2QHy7I4VVzraTf5IaCpBRfBYnMCFqSfkH96D_FQq2o';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVpaXhzamNxY21nY3VsbGtqamhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3MzIwMjI3NDIsImV4cCI6MjA0NzU5ODc0Mn0.4MvTMqSjCsrjT7uCsXJYNPfHuRRVVBSQjMFaKLUoBFY';
 
-// ─── BUILDINGS ──────────────────────────────────────────────────────────────
 const BUILDINGS = [
-  { id: 'navet',      name: 'Navet',       sub: 'Ditt hem & morgonbrief',   color: '#4a7c59', accent: '#7ec896', x: 0.15, y: 0.30, w: 0.14, h: 0.16, icon: '🏠' },
-  { id: 'radhuset',   name: 'Rådhuset',    sub: 'Mainbot HQ',               color: '#3a5a8c', accent: '#6ea8e8', x: 0.42, y: 0.18, w: 0.16, h: 0.18, icon: '🏛️' },
-  { id: 'webbglans',  name: 'Webbglans',   sub: 'Web Agency',               color: '#6b4a8c', accent: '#b088e8', x: 0.72, y: 0.28, w: 0.14, h: 0.14, icon: '💎' },
-  { id: 'ai-toolshop',name: 'AI Toolshop', sub: 'Verktyg & plugins',        color: '#8c5a3a', accent: '#e8a070', x: 0.72, y: 0.52, w: 0.13, h: 0.13, icon: '⚙️' },
-  { id: 'valvet',     name: 'Valvet',      sub: 'Cloud MD & Arkivet',       color: '#5a3a6b', accent: '#9870c8', x: 0.42, y: 0.60, w: 0.14, h: 0.14, icon: '🔐' },
-  { id: 'verkstaden', name: 'Verkstaden',  sub: 'Build & Deploy',           color: '#7a5a2a', accent: '#d4a050', x: 0.14, y: 0.60, w: 0.13, h: 0.13, icon: '🔧' },
-  { id: 'morse-tornet',name: 'Morse-tornet',sub: 'Telegram & Notiser',      color: '#3a6b6b', accent: '#70c8c8', x: 0.56, y: 0.78, w: 0.09, h: 0.18, icon: '📡' },
+  { id:'navet',       name:'Navet',        desc:'Olivers hem & HQ',     icon:'🏠', color:'#7ec8e3', x:.28, y:.35, action:'Öppna Navet' },
+  { id:'radhuset',    name:'Rådhuset',     desc:'Mainbot-centralen',    icon:'🏛️', color:'#b8a9e3', x:.62, y:.26, action:'Chatta med Mainbot' },
+  { id:'webbglans',   name:'Webbglans',    desc:'Web agency studio',    icon:'🌐', color:'#a3d9a5', x:.18, y:.58, action:'Öppna projekt' },
+  { id:'toolshop',    name:'AI Toolshop',  desc:'Verktyg & plugins',    icon:'🔧', color:'#f4c97a', x:.50, y:.62, action:'Bläddra verktyg' },
+  { id:'valvet',      name:'Valvet',       desc:'Cloud MD & arkiv',     icon:'🗄️', color:'#f0a0a0', x:.76, y:.57, action:'Öppna valvet' },
+  { id:'verkstaden',  name:'Verkstaden',   desc:'Build & deploy',       icon:'⚙️', color:'#ffd97d', x:.36, y:.74, action:'Senaste builds' },
+  { id:'morsetornet', name:'Morse-tornet', desc:'Kommunikation & notis',icon:'📡', color:'#c9a0dc', x:.83, y:.40, action:'Öppna Telegram' },
 ];
 
-// ─── CHARACTERS ─────────────────────────────────────────────────────────────
-const CHARS = [
-  { id: 'oliver',  name: 'Oliver',  color: '#5b9cf6', at: 'navet',        targetIdx: 1 },
-  { id: 'webster', name: 'Webster', color: '#a78bfa', at: 'webbglans',    targetIdx: 2 },
-  { id: 'saga',    name: 'Saga',    color: '#fb923c', at: 'radhuset',     targetIdx: 1 },
-  { id: 'pascal',  name: 'Pascal',  color: '#f97316', at: 'valvet',       targetIdx: 4 },
-  { id: 'morse',   name: 'Morse',   color: '#38bdf8', at: 'morse-tornet', targetIdx: 6 },
+// Sprite sheet: 5 cols (old-oliver, webster, saga, pascal, morse)
+const AGENTS = [
+  { id:'oliver',  name:'Oliver',  color:'#5c8aff', useSingle:true },
+  { id:'webster', name:'Webster', color:'#a3d9a5', sheetCol:1 },
+  { id:'saga',    name:'Saga',    color:'#f4c97a', sheetCol:2 },
+  { id:'pascal',  name:'Pascal',  color:'#ff9966', sheetCol:3 },
+  { id:'morse',   name:'Morse',   color:'#c9a0dc', sheetCol:4 },
 ];
 
-// ─── CANVAS SETUP ───────────────────────────────────────────────────────────
-const canvas = document.getElementById('city-canvas');
-const ctx = canvas.getContext('2d');
-let W, H, dpr;
+const canvas = document.getElementById('canvas');
+const ctx    = canvas.getContext('2d');
 
-function resize() {
-  dpr = window.devicePixelRatio || 1;
-  W = window.innerWidth;
-  H = window.innerHeight;
-  canvas.width  = W * dpr;
-  canvas.height = H * dpr;
-  ctx.scale(dpr, dpr);
-}
+function resize() { canvas.width = innerWidth; canvas.height = innerHeight; }
 resize();
 window.addEventListener('resize', resize);
 
-// ─── WORLD STATE ────────────────────────────────────────────────────────────
-let chars = CHARS.map(c => {
-  const b = BUILDINGS.find(b => b.id === c.at);
-  return { ...c, x: b.x * W + b.w * W / 2, y: b.y * H + b.h * H / 2, tx: 0, ty: 0, moving: false, walkPhase: 0 };
-});
-
-function bCenter(b) { return { x: b.x * W + b.w * W / 2, y: b.y * H + b.h * H / 2 }; }
-
-// pick next building to walk to (avoid current)
-function nextTarget(char) {
-  const others = BUILDINGS.filter(b => b.id !== char.at);
-  return others[Math.floor(Math.random() * others.length)];
+const imgs = {};
+let loaded = 0;
+function loadImg(key, src) {
+  const i = new Image();
+  i.onload = i.onerror = () => { imgs[key] = i.complete && i.naturalWidth ? i : null; loaded++; };
+  i.src = src;
 }
+loadImg('map',    'assets/map.png');
+loadImg('oliver', 'assets/chars/oliver.png');
+loadImg('sheet',  'assets/chars/agents_sheet.png');
 
-// Every 4-8s, pick a new destination for each char
-chars.forEach(c => {
-  function wander() {
-    const dest = nextTarget(c);
-    const bc = bCenter(dest);
-    // slight random offset so they don't all pile on the same spot
-    c.tx = bc.x + (Math.random() - 0.5) * 30;
-    c.ty = bc.y + (Math.random() - 0.5) * 30;
-    c.moving = true;
-    c.targetBuilding = dest.id;
-    setTimeout(wander, 4000 + Math.random() * 4000);
-  }
-  setTimeout(wander, Math.random() * 2000);
-});
-
-// ─── SPRITE LOADER ──────────────────────────────────────────────────────────
-const spriteCache = {};
-function loadSprite(url) {
-  if (spriteCache[url]) return spriteCache[url];
-  const img = new Image();
-  img.src = url;
-  spriteCache[url] = img;
-  return img;
-}
-
-// ─── DAY/NIGHT ───────────────────────────────────────────────────────────────
 function getDayFactor() {
-  const h = new Date().getHours() + new Date().getMinutes() / 60;
-  // 0=midnight, 1=noon
-  if (h < 6)   return 0;    // night
-  if (h < 8)   return (h - 6) / 2;  // dawn
-  if (h < 18)  return 1;    // day
-  if (h < 21)  return 1 - (h - 18) / 3; // dusk
-  return 0;                 // night
+  const h = new Date().getHours() + new Date().getMinutes()/60;
+  if (h>=7 && h<19) return 1;
+  if (h>=19 && h<21) return 1-(h-19)/2;
+  if (h>=5  && h<7)  return (h-5)/2;
+  return 0;
 }
 
-function lerpColor(a, b, t) {
-  const p = (hex) => [parseInt(hex.slice(1,3),16), parseInt(hex.slice(3,5),16), parseInt(hex.slice(5,7),16)];
-  const ca = p(a), cb = p(b);
-  const r = Math.round(ca[0] + (cb[0]-ca[0])*t);
-  const g = Math.round(ca[1] + (cb[1]-ca[1])*t);
-  const bl= Math.round(ca[2] + (cb[2]-ca[2])*t);
-  return `rgb(${r},${g},${bl})`;
+function applyNight() {
+  const a = ((1-getDayFactor())*.55).toFixed(2);
+  document.getElementById('night-overlay').style.background = `rgba(10,15,50,${a})`;
 }
 
-// ─── DRAW ───────────────────────────────────────────────────────────────────
-let frame = 0;
+function updateClock() {
+  const d=new Date(), h=d.getHours(), m=String(d.getMinutes()).padStart(2,'0');
+  const e=['🌙','🌙','🌙','🌙','🌙','🌅','🌅','☀️','☀️','☀️','☀️','☀️','☀️','☀️','☀️','☀️','☀️','☀️','☀️','🌆','🌆','🌙','🌙','🌙'];
+  document.getElementById('clock').textContent = `${e[h]} ${String(h).padStart(2,'0')}:${m}`;
+}
 
-function drawGround() {
-  const day = getDayFactor();
-  const sky = lerpColor('#0d0d1a', '#87ceeb', day * 0.6 + (day > 0.5 ? 0.4 : 0));
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, W, H);
+// Characters
+const chars = AGENTS.map((a,i) => ({
+  ...a,
+  x: BUILDINGS[i].x * innerWidth,
+  y: BUILDINGS[i].y * innerHeight,
+  tx:0, ty:0, speed: .4+Math.random()*.3,
+  waitTimer: i*60+Math.random()*120,
+  facing:'down', walkFrame:0, walkTick:0,
+}));
 
-  // grass patches
-  const grassColor = lerpColor('#1a2a1a', '#4a7c3a', day * 0.8);
-  ctx.fillStyle = grassColor;
-  // main ground plane (isometric-ish, slightly lower)
-  ctx.fillRect(0, H * 0.12, W, H * 0.88);
+function pickTarget(c) {
+  const b = BUILDINGS[Math.floor(Math.random()*BUILDINGS.length)];
+  c.tx = b.x*canvas.width  + (Math.random()-.5)*50;
+  c.ty = b.y*canvas.height + (Math.random()-.5)*35;
+  c.waitTimer = 150+Math.random()*250;
+}
+chars.forEach(c=>pickTarget(c));
 
-  // grid of grass tiles (subtle)
-  const tileSize = 48;
-  ctx.strokeStyle = day > 0.3 ? 'rgba(60,100,50,0.25)' : 'rgba(30,50,30,0.3)';
-  ctx.lineWidth = 0.5;
-  for (let tx = 0; tx < W; tx += tileSize) {
-    ctx.beginPath(); ctx.moveTo(tx, H * 0.12); ctx.lineTo(tx, H); ctx.stroke();
-  }
-  for (let ty = H * 0.12; ty < H; ty += tileSize) {
-    ctx.beginPath(); ctx.moveTo(0, ty); ctx.lineTo(W, ty); ctx.stroke();
-  }
-
-  // paths between buildings
-  ctx.strokeStyle = day > 0.3 ? 'rgba(180,160,120,0.35)' : 'rgba(100,90,70,0.3)';
-  ctx.lineWidth = 6;
-  ctx.setLineDash([12, 8]);
-  BUILDINGS.forEach(a => {
-    BUILDINGS.forEach(b => {
-      if (a.id >= b.id) return;
-      const ax = a.x * W + a.w * W / 2, ay = a.y * H + a.h * H / 2;
-      const bx = b.x * W + b.w * W / 2, by = b.y * H + b.h * H / 2;
-      const dist = Math.hypot(bx-ax, by-ay);
-      if (dist < W * 0.4) {
-        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
-      }
-    });
+function stepChars() {
+  chars.forEach(c => {
+    if (c.waitTimer-- > 0) return;
+    const dx=c.tx-c.x, dy=c.ty-c.y, dist=Math.hypot(dx,dy);
+    if (dist<4) { pickTarget(c); return; }
+    const s=Math.min(c.speed,dist);
+    c.x+=dx/dist*s; c.y+=dy/dist*s;
+    c.facing = Math.abs(dx)>Math.abs(dy) ? (dx>0?'right':'left') : (dy>0?'down':'up');
+    if (++c.walkTick%15===0) c.walkFrame=(c.walkFrame+1)%4;
   });
-  ctx.setLineDash([]);
 }
 
+function hitBuilding(px,py) {
+  return BUILDINGS.find(b => Math.hypot(px-b.x*canvas.width, py-b.y*canvas.height)<55);
+}
+
+// Panel
+const panel = document.getElementById('panel');
+document.getElementById('panel-close').onclick = () => panel.classList.remove('open');
+function openPanel(b) {
+  document.getElementById('panel-title').textContent = b.icon+' '+b.name;
+  document.getElementById('panel-desc').textContent  = b.desc;
+  document.getElementById('panel-action').textContent = b.action;
+  panel.classList.add('open');
+}
+canvas.addEventListener('click', e => {
+  const b=hitBuilding(e.clientX,e.clientY);
+  b ? openPanel(b) : panel.classList.remove('open');
+});
+canvas.addEventListener('touchend', e => {
+  const t=e.changedTouches[0], b=hitBuilding(t.clientX,t.clientY);
+  if(b) openPanel(b);
+});
+
+// Draw
+const SZ = 60;
 function drawBuilding(b) {
-  const x = b.x * W, y = b.y * H, w = b.w * W, h = b.h * H;
-  const day = getDayFactor();
-
-  // shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  const bx=b.x*canvas.width, by=b.y*canvas.height;
+  ctx.beginPath(); ctx.ellipse(bx,by+30,34,10,0,0,Math.PI*2);
+  ctx.fillStyle='rgba(0,0,0,.2)'; ctx.fill();
   ctx.beginPath();
-  ctx.ellipse(x + w/2 + 6, y + h + 4, w * 0.45, h * 0.1, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // building body
-  const gradient = ctx.createLinearGradient(x, y, x + w, y + h);
-  gradient.addColorStop(0, b.accent);
-  gradient.addColorStop(1, b.color);
-  ctx.fillStyle = gradient;
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, 8);
-  ctx.fill();
-
-  // border
-  ctx.strokeStyle = day > 0.5 ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.1)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, 8);
-  ctx.stroke();
-
-  // windows (animated at night)
-  const winOn = day < 0.3 || Math.random() > 0.995;
-  const winColor = day > 0.5 ? 'rgba(255,240,200,0.4)' : (winOn ? '#ffe87a' : 'rgba(255,240,200,0.1)');
-  const winW = w * 0.18, winH = h * 0.14;
-  [[0.2, 0.3], [0.6, 0.3], [0.2, 0.6], [0.6, 0.6]].forEach(([rx, ry]) => {
-    ctx.fillStyle = winColor;
-    ctx.beginPath();
-    ctx.roundRect(x + rx * w, y + ry * h, winW, winH, 2);
-    ctx.fill();
-  });
-
-  // icon
-  ctx.font = `${Math.min(w, h) * 0.28}px serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(b.icon, x + w/2, y + h * 0.78);
-
-  // label
-  ctx.font = `600 ${Math.max(10, w * 0.11)}px 'Space Grotesk', sans-serif`;
-  ctx.fillStyle = '#fff';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  ctx.shadowColor = 'rgba(0,0,0,0.6)';
-  ctx.shadowBlur = 4;
-  ctx.fillText(b.name, x + w/2, y + h + 4);
-  ctx.shadowBlur = 0;
+  if (ctx.roundRect) ctx.roundRect(bx-38,by-46,76,54,12);
+  else { ctx.rect(bx-38,by-46,76,54); }
+  ctx.fillStyle=b.color+'cc'; ctx.fill();
+  ctx.strokeStyle=b.color; ctx.lineWidth=2; ctx.stroke();
+  ctx.font='26px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(b.icon,bx,by-19);
+  ctx.font='bold 10px -apple-system,sans-serif'; ctx.fillStyle='#fff';
+  ctx.fillText(b.name,bx,by+16);
 }
 
 function drawChar(c) {
-  const size = Math.min(W, H) * 0.045;
-  // bob
-  const bob = Math.sin(frame * 0.12 + chars.indexOf(c) * 1.2) * (c.moving ? 2 : 0.5);
-
-  // shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.2)';
-  ctx.beginPath();
-  ctx.ellipse(c.x, c.y + size * 0.6, size * 0.35, size * 0.1, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // try real sprite, fall back to colored circle
-  const spritePath = `assets/chars/${c.id}.png`;
-  const sprite = spriteCache[spritePath];
-  if (sprite && sprite.complete && sprite.naturalWidth > 0) {
-    ctx.drawImage(sprite, c.x - size/2, c.y - size/2 + bob, size, size);
+  ctx.beginPath(); ctx.ellipse(c.x,c.y+SZ*.38,SZ*.28,SZ*.1,0,0,Math.PI*2);
+  ctx.fillStyle='rgba(0,0,0,.18)'; ctx.fill();
+  const flip = c.facing==='left';
+  if (flip) { ctx.save(); ctx.scale(-1,1); ctx.translate(-c.x*2,0); }
+  if (c.useSingle && imgs.oliver) {
+    ctx.drawImage(imgs.oliver, c.x-SZ*.5, c.y-SZ*.8, SZ, SZ);
+  } else if (!c.useSingle && imgs.sheet) {
+    const sw=imgs.sheet.width/5, sh=imgs.sheet.height;
+    ctx.drawImage(imgs.sheet, c.sheetCol*sw,0,sw,sh, c.x-SZ*.5,c.y-SZ*.8, SZ,SZ);
   } else {
-    // colored chibi placeholder
-    ctx.fillStyle = c.color;
-    ctx.beginPath();
-    ctx.arc(c.x, c.y - size*0.1 + bob, size * 0.38, 0, Math.PI * 2);
-    ctx.fill();
-    // body
-    ctx.beginPath();
-    ctx.roundRect(c.x - size*0.22, c.y + size*0.2 + bob, size*0.44, size*0.3, 4);
-    ctx.fill();
-    // face
-    ctx.fillStyle = '#ffe0c0';
-    ctx.beginPath();
-    ctx.arc(c.x, c.y - size*0.1 + bob, size * 0.25, 0, Math.PI * 2);
-    ctx.fill();
-    // eyes
-    ctx.fillStyle = '#333';
-    ctx.beginPath();
-    ctx.arc(c.x - size*0.08, c.y - size*0.1 + bob, size*0.04, 0, Math.PI*2);
-    ctx.arc(c.x + size*0.08, c.y - size*0.1 + bob, size*0.04, 0, Math.PI*2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(c.x,c.y-SZ*.3,SZ*.28,0,Math.PI*2);
+    ctx.fillStyle=c.color; ctx.fill();
   }
-
-  // name tag
-  ctx.font = `500 ${Math.max(9, size * 0.28)}px 'Space Grotesk', sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#fff';
-  ctx.shadowColor = 'rgba(0,0,0,0.8)';
-  ctx.shadowBlur = 3;
-  ctx.fillText(c.name, c.x, c.y - size * 0.65 + bob);
-  ctx.shadowBlur = 0;
+  if (flip) ctx.restore();
+  // Name tag
+  ctx.font='bold 9px -apple-system,sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  const tw=ctx.measureText(c.name).width+10;
+  ctx.fillStyle='rgba(0,0,0,.55)';
+  ctx.fillRect(c.x-tw/2, c.y-SZ*.8-15, tw, 13);
+  ctx.fillStyle='#fff'; ctx.fillText(c.name,c.x,c.y-SZ*.8-9);
 }
 
-function drawStars() {
-  const day = getDayFactor();
-  if (day > 0.5) return;
-  const alpha = (1 - day * 2) * 0.7;
-  ctx.fillStyle = `rgba(255,255,255,${alpha})`;
-  // deterministic stars
-  for (let i = 0; i < 60; i++) {
-    const sx = ((i * 137.5) % 1) * W;
-    const sy = ((i * 97.3) % 0.12) * H;
-    const twinkle = 0.5 + 0.5 * Math.sin(frame * 0.03 + i);
-    ctx.globalAlpha = alpha * twinkle;
-    ctx.beginPath();
-    ctx.arc(sx, sy, 1, 0, Math.PI * 2);
-    ctx.fill();
+let tick=0;
+function draw() {
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  if (imgs.map) {
+    const iw=imgs.map.width,ih=imgs.map.height,cw=canvas.width,ch=canvas.height;
+    const s=Math.max(cw/iw,ch/ih);
+    ctx.drawImage(imgs.map,(cw-iw*s)/2,(ch-ih*s)/2,iw*s,ih*s);
+  } else {
+    const g=ctx.createLinearGradient(0,0,0,canvas.height);
+    g.addColorStop(0,'#a8d8ea'); g.addColorStop(1,'#c8e6c9');
+    ctx.fillStyle=g; ctx.fillRect(0,0,canvas.width,canvas.height);
   }
-  ctx.globalAlpha = 1;
+  BUILDINGS.forEach(drawBuilding);
+  stepChars();
+  chars.slice().sort((a,b)=>a.y-b.y).forEach(drawChar);
+  if (tick++%60===0) { updateClock(); applyNight(); }
+  requestAnimationFrame(draw);
 }
+draw();
 
-// ─── MAIN LOOP ───────────────────────────────────────────────────────────────
-const SPEED = 1.5;
-
-function update() {
-  chars.forEach(c => {
-    if (!c.moving) return;
-    const dx = c.tx - c.x, dy = c.ty - c.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist < 3) {
-      c.moving = false;
-      if (c.targetBuilding) c.at = c.targetBuilding;
-    } else {
-      c.x += (dx / dist) * SPEED;
-      c.y += (dy / dist) * SPEED;
-      c.walkPhase++;
-    }
-  });
-}
-
-function render() {
-  ctx.clearRect(0, 0, W, H);
-  drawGround();
-  drawStars();
-  // sort buildings back-to-front by y
-  [...BUILDINGS].sort((a,b) => a.y - b.y).forEach(drawBuilding);
-  // sort chars by y
-  [...chars].sort((a,b) => a.y - b.y).forEach(drawChar);
-}
-
-function loop() {
-  frame++;
-  update();
-  render();
-  updateHUD();
-  requestAnimationFrame(loop);
-}
-
-// ─── HUD ─────────────────────────────────────────────────────────────────────
-function updateHUD() {
-  const now = new Date();
-  const hh = String(now.getHours()).padStart(2,'0');
-  const mm = String(now.getMinutes()).padStart(2,'0');
-  document.getElementById('clock').textContent = `${hh}:${mm}`;
-  const day = getDayFactor();
-  document.getElementById('day-label').textContent = day > 0.8 ? '☀️' : day > 0.4 ? '🌤️' : day > 0.1 ? '🌙' : '⭐';
-
-  // update agent pills based on char movement
-  chars.forEach(c => {
-    const pill = document.querySelector(`[data-agent="${c.id}"]`);
-    if (!pill) return;
-    pill.className = 'agent-pill ' + (c.moving ? 'active' : 'idle');
-  });
-}
-
-// ─── CLICK / TAP ─────────────────────────────────────────────────────────────
-function handleTap(px, py) {
-  const hit = BUILDINGS.find(b => {
-    const bx = b.x * W, by = b.y * H, bw = b.w * W, bh = b.h * H;
-    return px >= bx && px <= bx + bw && py >= by && py <= by + bh;
-  });
-  if (hit) openPanel(hit);
-  else closePanel();
-}
-
-canvas.addEventListener('click', e => handleTap(e.clientX, e.clientY));
-canvas.addEventListener('touchend', e => {
-  e.preventDefault();
-  const t = e.changedTouches[0];
-  handleTap(t.clientX, t.clientY);
-}, { passive: false });
-
-// ─── PANEL ───────────────────────────────────────────────────────────────────
-const PANEL_CONTENT = {
-  'navet':       { body: 'Ditt hem. Morgonbrief levereras varje dag kl 07:00. Kalender, mail och Huslistan sammanfattas automatiskt.' },
-  'radhuset':    { body: 'Mainbot HQ — alla sessioner startas härifrån. Dispatchar agenter och håller koll på pågående jobb.' },
-  'webbglans':   { body: 'Web Agency. Dina hemsidor och kundprojekt. Klicka för att öppna Webbglans-appen.' },
-  'ai-toolshop': { body: 'AI-verktyg och plugins. Installera, konfigurera och testa nya förmågor.' },
-  'valvet':      { body: 'Cloud MD & Arkivet. All bakgrundsinformation och beslut loggas här. Sökbar historik.' },
-  'verkstaden':  { body: 'Build & Deploy. CI/CD, GitHub Actions och release-flöden.' },
-  'morse-tornet':{ body: 'Telegram & Notiser. @Oliverprivat_bot skickar push härifrån. Morse håller vakten.' },
-};
-
-function openPanel(b) {
-  document.getElementById('panel-title').textContent = `${b.icon} ${b.name}`;
-  document.getElementById('panel-sub').textContent = b.sub;
-  document.getElementById('panel-body').textContent = PANEL_CONTENT[b.id]?.body ?? '';
-  document.getElementById('panel').classList.add('open');
-}
-function closePanel() {
-  document.getElementById('panel').classList.remove('open');
-}
-document.getElementById('panel-close').addEventListener('click', closePanel);
-
-// ─── SUPABASE REALTIME (optional, non-blocking) ──────────────────────────────
-async function initSupabase() {
+// Mailbox
+async function fetchMailbox() {
   try {
-    // Load latest navet_briefs to show mailbox badge
-    const r = await fetch(`${SUPABASE_URL}/rest/v1/navet_briefs?select=push_text&order=created_at.desc&limit=1`, {
-      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` }
-    });
-    if (r.ok) {
-      const data = await r.json();
-      if (data?.[0]?.push_text) {
-        document.getElementById('mailbox-badge').classList.add('show');
-      }
-    }
-  } catch (e) { /* non-critical */ }
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/navet_briefs?select=id&read=eq.false&limit=10`,
+      {headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY}});
+    if (!r.ok) return;
+    const data=await r.json();
+    const el=document.getElementById('mailbadge');
+    if (data.length) { el.textContent='📬 '+data.length; el.style.display='block'; }
+    else el.style.display='none';
+  } catch {}
 }
-
-// ─── SPRITE PRELOAD ──────────────────────────────────────────────────────────
-['oliver','webster','saga','pascal','morse'].forEach(id => {
-  const img = new Image();
-  img.src = `assets/chars/${id}.png`;
-  spriteCache[`assets/chars/${id}.png`] = img;
-});
-
-// ─── START ───────────────────────────────────────────────────────────────────
-initSupabase();
-loop();
+fetchMailbox();
+setInterval(fetchMailbox,60000);
 </script>
 </body>
 </html>
