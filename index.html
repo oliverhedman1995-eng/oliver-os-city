@@ -571,7 +571,7 @@ canvas.addEventListener('touchend', e => {
 });
 
 // Draw
-const SZ = 72;
+const SZ = 48;
 function drawBuilding(b) {
   const bx=b.x*canvas.width, by=b.y*canvas.height;
   const hovered = hoveredBuilding && hoveredBuilding.id===b.id;
@@ -670,10 +670,10 @@ function drawChar(c) {
     ctx.strokeStyle = `rgba(255,220,80,${1-r})`; ctx.lineWidth = 2; ctx.stroke();
   }
 
-  // Name tag
+  // Name tag — below the sprite
   ctx.font='bold 9px -apple-system,sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
   const tw=ctx.measureText(c.name).width+10;
-  const tagY = c.y-SZ*.85;
+  const tagY = c.y + SZ * 0.55;
   ctx.fillStyle='rgba(0,0,0,.7)';
   if (ctx.roundRect) ctx.roundRect(c.x-tw/2, tagY-7, tw, 14, 4);
   else ctx.rect(c.x-tw/2, tagY-7, tw, 14);
@@ -681,7 +681,7 @@ function drawChar(c) {
   ctx.fillStyle=c.color; ctx.fillRect(c.x-tw/2, tagY-7, 3, 14);
   ctx.fillStyle='#fff'; ctx.fillText(c.name, c.x+1, tagY);
 
-  // Activity bubble (working state, non-player)
+  // Activity bubble — above name tag
   if (!c.isPlayer && c.state==='working' && c.activity) {
     const aFont = '8px -apple-system,sans-serif';
     ctx.font = aFont;
