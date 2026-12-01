@@ -317,7 +317,7 @@ const chars = AGENTS.map((a,i) => {
     ...a,
     x: worldX(homeB.x),
     y: worldY(homeB.y),
-    tx:0, ty:0, speed: .35+Math.random()*.25,
+    tx:0, ty:0, speed: .9+Math.random()*.5,
     waitTimer: i*70+Math.random()*100,
     facing:'down', walkFrame:0, walkTick:0,
     atHome: false,
@@ -346,7 +346,7 @@ function pickTarget(c) {
   c.ty = worldY(b.y) + (Math.random()-.5)*70;
   c.atHome = b.id === c.home;
   c.state = c.atHome ? 'working' : 'wandering';
-  c.waitTimer = c.atHome ? 350+Math.random()*450 : 100+Math.random()*180;
+  c.waitTimer = c.atHome ? 180+Math.random()*220 : 40+Math.random()*80;
 }
 chars.forEach(c=>{ if (!c.isPlayer) pickTarget(c); });
 
@@ -582,41 +582,33 @@ function drawBuilding(b) {
   const residents = chars.filter(c=>c.home===b.id && c.atHome && c.waitTimer>0);
   const active = residents.length > 0;
 
-  // Glow when hovered or resident is home
-  if (hovered || active) {
+  // Hover glow over the house area on the map
+  if (hovered) {
     ctx.save();
-    ctx.shadowColor = hovered ? '#fff' : b.color;
-    ctx.shadowBlur = hovered ? 18 : 10;
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(bx-38,by-46,76,54,12);
-    else ctx.rect(bx-38,by-46,76,54);
-    ctx.fillStyle = 'transparent';
+    ctx.shadowColor = '#fff';
+    ctx.shadowBlur = 24;
+    ctx.beginPath(); ctx.ellipse(bx, by-10, 48, 36, 0, 0, Math.PI*2);
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
     ctx.fill();
     ctx.restore();
   }
 
-  // Ground shadow
-  ctx.beginPath(); ctx.ellipse(bx,by+30,34,10,0,0,Math.PI*2);
-  ctx.fillStyle='rgba(0,0,0,.2)'; ctx.fill();
-
-  // Building box
-  ctx.beginPath();
-  if (ctx.roundRect) ctx.roundRect(bx-38,by-46,76,54,12);
-  else ctx.rect(bx-38,by-46,76,54);
-  ctx.fillStyle = b.color+(hovered?'ee':'cc');
+  // Name label below the building — always visible
+  const name = b.name;
+  ctx.font = 'bold 10px -apple-system,sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const tw = ctx.measureText(name).width + 12;
+  const ly = by + 42;
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  if (ctx.roundRect) ctx.roundRect(bx-tw/2, ly-7, tw, 14, 4);
+  else ctx.rect(bx-tw/2, ly-7, tw, 14);
   ctx.fill();
-  ctx.strokeStyle = hovered ? '#fff' : b.color;
-  ctx.lineWidth = hovered ? 2.5 : 1.5;
-  ctx.stroke();
+  ctx.fillStyle = hovered ? '#fff' : 'rgba(255,255,255,0.75)';
+  ctx.fillText(name, bx, ly);
 
-  ctx.font='26px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
-  ctx.fillText(b.icon,bx,by-19);
-  ctx.font='bold 10px -apple-system,sans-serif'; ctx.fillStyle='#fff';
-  ctx.fillText(b.name,bx,by+16);
-
-  // Active dot
+  // Active dot — resident is home and working
   if (active) {
-    ctx.beginPath(); ctx.arc(bx+32, by-40, 5, 0, Math.PI*2);
+    ctx.beginPath(); ctx.arc(bx+tw/2-2, ly-5, 4, 0, Math.PI*2);
     ctx.fillStyle = '#7fff7f'; ctx.fill();
   }
 }
